@@ -1,0 +1,411 @@
+const STORAGE_KEY = 'macAzanConfig';
+
+const PRAYERS = [
+    { name: 'fajr', label: 'Fajr', time: '05:12', useFajrAudio: true },
+    { name: 'dhuhr', label: 'Dhuhr', time: '12:34', useFajrAudio: false },
+    { name: 'asr', label: 'Asr', time: '15:45', useFajrAudio: false },
+    { name: 'maghrib', label: 'Maghrib', time: '18:20', useFajrAudio: false },
+    { name: 'isha', label: 'Isha', time: '19:45', useFajrAudio: false }
+];
+
+export class MacScheduler {
+    constructor(prayerCalculator = null) {
+        this.prayerCalculator = prayerCalculator;
+        this.container = document.getElementById('macScheduler');
+        this.inputs = { prayers: {} };
+        this.statusEl = null;
+        this.config = this.loadConfig();
+
+        if (this.container) {
+            this.render();
+        }
+    }
+
+    setPrayerCalculator(prayerCalculator) {
+        this.prayerCalculator = prayerCalculator;
+    }
+
+    defaultConfig() {
+        return {
+            enabled: true,
+            wake: true,
+            volume: 8,
+            scheduleDaysAhead: 7,
+            audio: { default: 'adhan.mp3', fajr: 'adhan-fajr.mp3' },
+            prayers: PRAYERS.map(prayer => ({ ...prayer }))
+        };
+    }
+
+    loadConfig() {
+        const defaults = this.defaultConfig();
+        let stored = null;
+
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                stored = JSON.parse(raw);
+            }
+        } catch (error) {
+            console.warn('Unable to read saved Mac Azan config:', error);
+        }
+
+        if (!stored) {
+            return defaults;
+        }
+
+        const merged = {
+            ...defaults,
+            ...stored,
+            audio: { ...defaults.audio, ...(stored.audio || {}) }
+        };
+
+        merged.prayers = defaults.prayers.map(prayer => {
+            const saved = Array.isArray(stored.prayers)
+                ? stored.prayers.find(item => item && item.name === prayer.name)
+                : null;
+            return { ...prayer, ...(saved || {}) };
+        });
+
+        return merged;
+    }
+
+    saveConfig() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config));
+        } catch (error) {
+            console.warn('Unable to save Mac Azan config:', error);
+        }
+    }
+
+    render() {
+        this.container.innerHTML = '';
+
+        this.renderGlobals();
+        this.renderPrayerTimes();
+        this.renderActions();
+        this.renderInstructions();
+
+        this.statusEl = document.createElement('div');
+        this.statusEl.className = 'setting-description mac-status';
+        this.container.appendChild(this.statusEl);
+    }
+
+    renderGlobals() {
+        const group = document.createElement('div');
+        group.className = 'setting-group';
+
+        group.appendChild(this.buildToggle(
+            'macEnabled',
+            'Enable automatic Azan on this Mac',
+            this.config.enabled,
+            value => { this.config.enabled = value; this.syncAndSave(); }
+        ));
+
+        group.appendChild(this.buildToggle(
+            'macWake',
+            'Wake the Mac from sleep to play Azan',
+            this.config.wake,
+            value => { this.config.wake = value; this.syncAndSave(); }
+        ));
+
+        const volumeRow = document.createElement('div');
+        volumeRow.className = 'mac-control-row';
+
+        const volumeLabel = document.createElement('label');
+        volumeLabel.textContent = 'Volume';
+        volumeLabel.setAttribute('for', 'macVolume');
+
+        const volumeInput = document.createElement('input');
+        volumeInput.type = 'range';
+        volumeInput.id = 'macVolume';
+        volumeInput.min = '0';
+        volumeInput.max = '10';
+        volumeInput.step = '1';
+        volumeInput.value = String(this.config.volume);
+
+        const volumeValue = document.createElement('span');
+        volumeValue.className = 'mac-volume-value';
+        volumeValue.textContent = String(this.config.volume);
+
+        volumeInput.addEventListener('input', () => {
+            this.config.volume = Number(volumeInput.value);
+            volumeValue.textContent = volumeInput.value;
+            this.syncAndSave();
+        });
+
+        this.inputs.volume = volumeInput;
+
+        volumeRow.appendChild(volumeLabel);
+        volumeRow.appendChild(volumeInput);
+        volumeRow.appendChild(volumeValue);
+        group.appendChild(volumeRow);
+
+        const daysRow = document.createElement('div');
+        daysRow.className = 'mac-control-row';
+
+        const daysLabel = document.createElement('label');
+        daysLabel.textContent = 'Schedule days ahead';
+        daysLabel.setAttribute('for', 'macDaysAhead');
+
+        const daysInput = document.createElement('input');
+        daysInput.type = 'number';
+        daysInput.id = 'macDaysAhead';
+        daysInput.min = '1';
+        daysInput.max = '14';
+        daysInput.value = String(this.config.scheduleDaysAhead);
+        daysInput.className = 'mac-number-input';
+        daysInput.addEventListener('input', () => {
+            let value = Number(daysInput.value);
+            if (!Number.isFinite(value)) value = 7;
+            value = Math.max(1, Math.min(14, Math.round(value)));
+            this.config.scheduleDaysAhead = value;
+            this.syncAndSave();
+        });
+        this.inputs.days = daysInput;
+
+        daysRow.appendChild(daysLabel);
+        daysRow.appendChild(daysInput);
+        group.appendChild(daysRow);
+
+        this.container.appendChild(group);
+    }
+
+    buildToggle(id, labelText, checked, onChange) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'toggle-group mac-toggle';
+
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.id = id;
+        input.className = 'toggle-input';
+        input.checked = Boolean(checked);
+        input.addEventListener('change', () => onChange(input.checked));
+
+        const label = document.createElement('label');
+        label.className = 'toggle-label';
+        label.setAttribute('for', id);
+        label.textContent = labelText;
+
+        wrapper.appendChild(input);
+        wrapper.appendChild(label);
+
+        if (id === 'macEnabled') this.inputs.enabled = input;
+        if (id === 'macWake') this.inputs.wake = input;
+
+        return wrapper;
+    }
+
+    renderPrayerTimes() {
+        const group = document.createElement('div');
+        group.className = 'setting-group';
+
+        const heading = document.createElement('label');
+        heading.textContent = 'Azan prayer times (24-hour)';
+        group.appendChild(heading);
+
+        const list = document.createElement('div');
+        list.className = 'mac-prayer-list';
+
+        this.config.prayers.forEach(prayer => {
+            const row = document.createElement('div');
+            row.className = 'mac-prayer-row';
+
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.className = 'mac-prayer-enabled';
+            input.checked = prayer.enabled !== false;
+            input.setAttribute('aria-label', `Enable ${prayer.label}`);
+            input.addEventListener('change', () => {
+                prayer.enabled = input.checked;
+                this.syncAndSave();
+            });
+
+            const name = document.createElement('span');
+            name.className = 'mac-prayer-name';
+            name.textContent = prayer.label;
+
+            const timeInput = document.createElement('input');
+            timeInput.type = 'time';
+            timeInput.className = 'mac-time-input';
+            timeInput.value = prayer.time || '00:00';
+            timeInput.addEventListener('input', () => {
+                prayer.time = timeInput.value || '00:00';
+                this.syncAndSave();
+            });
+
+            this.inputs.prayers[prayer.name] = { enabled: input, time: timeInput };
+
+            row.appendChild(input);
+            row.appendChild(name);
+            row.appendChild(timeInput);
+            list.appendChild(row);
+        });
+
+        group.appendChild(list);
+        this.container.appendChild(group);
+    }
+
+    renderActions() {
+        const actions = document.createElement('div');
+        actions.className = 'mac-scheduler-actions';
+
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'mac-btn mac-btn-secondary';
+        useBtn.textContent = 'Use calculated prayer times';
+        useBtn.addEventListener('click', () => this.fillFromCalculated());
+
+        const downloadBtn = document.createElement('button');
+        downloadBtn.type = 'button';
+        downloadBtn.className = 'mac-btn mac-btn-primary';
+        downloadBtn.textContent = 'Download azan.conf.json';
+        downloadBtn.addEventListener('click', () => this.downloadConfig());
+
+        actions.appendChild(useBtn);
+        actions.appendChild(downloadBtn);
+        this.container.appendChild(actions);
+    }
+
+    renderInstructions() {
+        const note = document.createElement('div');
+        note.className = 'setting-description';
+        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. After changing times, download the config and apply it.';
+        this.container.appendChild(note);
+
+        const pre = document.createElement('pre');
+        pre.className = 'mac-instructions';
+        pre.textContent = [
+            'cd "<this-app-folder>/macos"',
+            './install.sh',
+            '',
+            '# after clicking Download above:',
+            './apply-config.sh ~/Downloads/azan.conf.json'
+        ].join('\n');
+        this.container.appendChild(pre);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'mac-btn mac-btn-secondary mac-copy-btn';
+        copyBtn.textContent = 'Copy install commands';
+        copyBtn.addEventListener('click', () => this.copyCommands(copyBtn));
+        this.container.appendChild(copyBtn);
+    }
+
+    syncFromInputs() {
+        if (this.inputs.enabled) this.config.enabled = this.inputs.enabled.checked;
+        if (this.inputs.wake) this.config.wake = this.inputs.wake.checked;
+        if (this.inputs.volume) this.config.volume = Number(this.inputs.volume.value);
+        if (this.inputs.days) {
+            let value = Number(this.inputs.days.value);
+            if (!Number.isFinite(value)) value = 7;
+            this.config.scheduleDaysAhead = Math.max(1, Math.min(14, Math.round(value)));
+        }
+
+        this.config.prayers.forEach(prayer => {
+            const refs = this.inputs.prayers[prayer.name];
+            if (!refs) return;
+            prayer.enabled = refs.enabled.checked;
+            prayer.time = refs.time.value || '00:00';
+        });
+    }
+
+    syncAndSave() {
+        this.syncFromInputs();
+        this.saveConfig();
+    }
+
+    fillFromCalculated() {
+        const times = this.getCalculatedTimes();
+
+        if (!times) {
+            this.setStatus('Prayer times are not available yet. Wait for the app to finish loading, then try again.');
+            return;
+        }
+
+        this.config.prayers.forEach(prayer => {
+            const hm = times[prayer.name];
+            if (!hm) return;
+            prayer.time = hm;
+            const refs = this.inputs.prayers[prayer.name];
+            if (refs) refs.time.value = hm;
+        });
+
+        this.saveConfig();
+        this.setStatus('Filled times from today’s calculated prayer times.');
+    }
+
+    getCalculatedTimes() {
+        const calculated = this.prayerCalculator && this.prayerCalculator.prayerTimes;
+        if (!calculated) {
+            return null;
+        }
+
+        const result = {};
+        let found = false;
+
+        PRAYERS.forEach(prayer => {
+            const value = calculated[prayer.name];
+            if (!value) return;
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return;
+            result[prayer.name] = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+            found = true;
+        });
+
+        return found ? result : null;
+    }
+
+    downloadConfig() {
+        this.syncAndSave();
+
+        const payload = {
+            enabled: this.config.enabled,
+            wake: this.config.wake,
+            volume: this.config.volume,
+            scheduleDaysAhead: this.config.scheduleDaysAhead,
+            audio: this.config.audio,
+            prayers: this.config.prayers.map(prayer => ({
+                name: prayer.name,
+                label: prayer.label,
+                time: prayer.time,
+                enabled: prayer.enabled !== false,
+                useFajrAudio: Boolean(prayer.useFajrAudio)
+            }))
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'azan.conf.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        this.setStatus('Downloaded azan.conf.json. Run apply-config.sh to activate these times.');
+    }
+
+    async copyCommands(button) {
+        const text = [
+            'cd "<this-app-folder>/macos"',
+            './install.sh',
+            './apply-config.sh ~/Downloads/azan.conf.json'
+        ].join('\n');
+
+        try {
+            await navigator.clipboard.writeText(text);
+            const original = button.textContent;
+            button.textContent = 'Copied!';
+            setTimeout(() => { button.textContent = original; }, 1500);
+        } catch (error) {
+            this.setStatus('Copy failed. Select the commands above and copy manually.');
+        }
+    }
+
+    setStatus(message) {
+        if (this.statusEl) {
+            this.statusEl.textContent = message;
+        }
+    }
+}

@@ -16,6 +16,7 @@ export class AdhanPlayer {
         this.isRetrying = false;
         this.scheduledAdhans = new Map();
         this.playLockTtlMs = 90000;
+        this.playedSlotTtlMs = 10 * 60 * 1000;
         
         // Initialize
         this.initialize();
@@ -81,22 +82,23 @@ export class AdhanPlayer {
      * @returns {Array} List of Qari objects
      */
     loadQariList() {
-        // Check if files exist and log their paths
-        const basePath = './assets/adhans/';
-        console.log('Loading Qari list with base path:', basePath);
-        
+        // This project does not ship MP3 assets; use CDN audio sources.
+        const cdn = 'https://cdn.islamic.network/adhans/128/';
+        console.log('Loading Qari list with CDN base path:', cdn);
+
+        const defaultAdhan = cdn + 'al-afasy.mp3';
+
         return [
-            { id: 'adhan1', name: 'Adhan 1', path: basePath + 'default/adhan1.mp3', fajrPath: basePath + 'default/adhan_fajr.mp3' },
-            { id: 'adhan2', name: 'Adhan 2', path: basePath + 'default/adhan2.mp3', fajrPath: basePath + 'default/adhan_fajr.mp3' },
-            { id: 'adhan3', name: 'Adhan 3', path: basePath + 'default/adhan3.mp3', fajrPath: basePath + 'default/adhan_fajr.mp3' },
-            { id: 'adhan', name: 'Adhan (Full)', path: basePath + 'default/adhan.mp3', fajrPath: basePath + 'default/fajr.mp3' },
-            { id: 'madinah', name: 'Madinah Adhan', path: basePath + 'madinah/adhan_madinah1.mp3', fajrPath: basePath + 'madinah/fajr_adhan.mp3' },
-            { id: 'madina', name: 'Madina Adhan', path: basePath + 'default/madina_adhan.mp3', fajrPath: basePath + 'madinah/fajr_adhan.mp3' },
-            { id: 'makkah1', name: 'Makkah Adhan 1', path: basePath + 'makkah/adhan_makkah1.mp3', fajrPath: basePath + 'default/adhan_fajr.mp3' },
-            { id: 'makkah2', name: 'Makkah Adhan 2', path: basePath + 'makkah/adhan_makkah2.mp3', fajrPath: basePath + 'default/adhan_fajr.mp3' },
-            { id: 'makkah', name: 'Makkah Adhan (Full)', path: basePath + 'makkah/makkah_adhan.mp3', fajrPath: basePath + 'default/fajr.mp3' },
-            // Add a fallback option that uses the Local directory
-            { id: 'fallback', name: 'Default Adhan', path: basePath + 'Local/default-azan.mp3', fajrPath: basePath + 'Local/default-azanfajr.mp3' }
+            { id: 'adhan1', name: 'Adhan 1 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'adhan2', name: 'Adhan 2 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'adhan3', name: 'Adhan 3 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'adhan', name: 'Adhan (Full) (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'madinah', name: 'Madinah (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'madina', name: 'Madina (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'makkah1', name: 'Makkah 1 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'makkah2', name: 'Makkah 2 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'makkah', name: 'Makkah (Full) (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
+            { id: 'fallback', name: 'Default Adhan (CDN)', path: defaultAdhan, fajrPath: defaultAdhan }
         ];
     }
     
@@ -496,11 +498,19 @@ export class AdhanPlayer {
                 // Release this timer entry before processing to avoid stale state.
                 this.scheduledAdhans.delete(prayer);
 
+                // Prevent replaying the exact same scheduled prayer slot.
+                if (this.hasAlreadyPlayedSlot(scheduleKey)) {
+                    console.log(`Skipped already-played ${prayer} Adhan slot`);
+                    return;
+                }
+
                 // Prevent duplicate playback when multiple tabs or timers fire.
                 if (!this.acquirePlaybackLock(scheduleKey)) {
                     console.log(`Skipped duplicate ${prayer} Adhan trigger`);
                     return;
                 }
+
+                this.markSlotAsPlayed(scheduleKey);
                 
                 // Play the Adhan
                 this.playAdhan(prayer, qariId);
@@ -540,7 +550,12 @@ export class AdhanPlayer {
      * @returns {string} Schedule key
      */
     getScheduleKey(prayer, time) {
-        return `${prayer}-${time.toISOString()}`;
+        const year = time.getFullYear();
+        const month = String(time.getMonth() + 1).padStart(2, '0');
+        const day = String(time.getDate()).padStart(2, '0');
+        const hours = String(time.getHours()).padStart(2, '0');
+        const minutes = String(time.getMinutes()).padStart(2, '0');
+        return `${prayer}-${year}-${month}-${day}T${hours}:${minutes}`;
     }
 
     /**
@@ -570,6 +585,43 @@ export class AdhanPlayer {
         } catch (error) {
             console.warn('Playback lock unavailable, continuing playback:', error);
             return true;
+        }
+    }
+
+    /**
+     * Check whether this prayer slot already fired recently.
+     * @param {string} scheduleKey - Normalized prayer slot key
+     * @returns {boolean} true if slot should be skipped
+     */
+    hasAlreadyPlayedSlot(scheduleKey) {
+        const storageKey = 'lastPlayedAdhanSlot';
+
+        try {
+            const now = Date.now();
+            const raw = localStorage.getItem(storageKey);
+            if (!raw) return false;
+
+            const previous = JSON.parse(raw);
+            if (!previous || !previous.key || !previous.timestamp) return false;
+
+            const withinWindow = (now - previous.timestamp) < this.playedSlotTtlMs;
+            return withinWindow && previous.key === scheduleKey;
+        } catch (error) {
+            console.warn('Played-slot check unavailable:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Mark a prayer slot as played to avoid duplicate re-triggers.
+     * @param {string} scheduleKey - Normalized prayer slot key
+     */
+    markSlotAsPlayed(scheduleKey) {
+        const storageKey = 'lastPlayedAdhanSlot';
+        try {
+            localStorage.setItem(storageKey, JSON.stringify({ key: scheduleKey, timestamp: Date.now() }));
+        } catch (error) {
+            console.warn('Unable to persist played-slot marker:', error);
         }
     }
     

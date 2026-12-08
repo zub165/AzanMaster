@@ -54,9 +54,9 @@
             <button id="theme-toggle-btn" class="icon-btn" title="Change Theme">
                 <span class="theme-icon">🕌</span>
             </button>
-            <button id="settings-btn" class="icon-btn" title="Settings">
+            <a id="settings-btn" href="#settings-section" class="icon-btn" title="Settings">
                 <span class="settings-icon">⚙️</span>
-            </button>
+            </a>
         </div>
     </header>
 
@@ -176,7 +176,7 @@
                 </div>
             </div>
 
-            <div class="settings-section">
+            <div id="settings-section" class="settings-section">
                 <h3>Prayer Time Settings</h3>
                 
                 <!-- Calculation Method -->
@@ -286,6 +286,16 @@
                 </div>
             </div>
 
+            <div id="mac-scheduler-section" class="settings-section">
+                <h3>Automatic Azan on Mac (works while asleep)</h3>
+                <div class="setting-description">
+                    Set the five prayer times, download the config, and install the small native helper.
+                    The helper uses macOS scheduled wake (pmset) to wake a sleeping Mac and play the Adhan.
+                    A web page on its own cannot wake a sleeping Mac.
+                </div>
+                <div id="macScheduler"></div>
+            </div>
+
             <!-- Qibla Compass -->
             <div class="qibla-compass">
                 <h3 style="color: var(--primary-color); margin-bottom: 15px;">Qibla Direction</h3>
@@ -299,8 +309,8 @@
     <!-- Theme Switcher -->
     <!-- Removed in favor of the theme modal -->
 
-    <!-- Add Adhan Library -->
-    <script src="./assets/js/adhan.js"></script>
+    <!-- Adhan (official) library for local fallback calculations -->
+    <script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/dist/adhan.min.js"></script>
     <script type="module" src="./js/modules/app-init.js"></script>
     
     <!-- Service Worker Registration -->

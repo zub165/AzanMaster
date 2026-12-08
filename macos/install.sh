@@ -1,0 +1,188 @@
+#!/bin/bash
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+CONFIG_SOURCE=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --config)
+            CONFIG_SOURCE="${2:-}"
+            shift 2 || shift
+            ;;
+        --config=*)
+            CONFIG_SOURCE="${1#*=}"
+            shift
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ "$(uname -s)" != "Darwin" ]; then
+    echo "This installer is for macOS only." >&2
+    exit 1
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+    echo "Please run WITHOUT sudo so the agent installs for your user: ./install.sh" >&2
+    exit 1
+fi
+
+if [ ! -x /usr/bin/afplay ] || [ ! -x /usr/bin/pmset ]; then
+    echo "Required macOS tools (afplay/pmset) were not found." >&2
+    exit 1
+fi
+
+TARGET_USER="$(id -un)"
+TARGET_HOME="$HOME"
+SUPPORT_DIR="$TARGET_HOME/Library/Application Support/AzanMaster"
+BIN_DIR="$SUPPORT_DIR/bin"
+STATE_DIR="$SUPPORT_DIR/state"
+LOG_DIR="$SUPPORT_DIR/logs"
+AGENT_DIR="$TARGET_HOME/Library/LaunchAgents"
+AGENT_PLIST="$AGENT_DIR/com.azanmaster.runner.plist"
+DAEMON_PLIST="/Library/LaunchDaemons/com.azanmaster.wake.plist"
+DAEMON_TMP="$SUPPORT_DIR/com.azanmaster.wake.plist"
+UID_NUM="$(id -u)"
+
+echo "=============================================="
+echo " Adhan Master - macOS Auto-Azan Installer"
+echo "=============================================="
+echo "User:    $TARGET_USER"
+echo "Support: $SUPPORT_DIR"
+echo
+
+mkdir -p "$SUPPORT_DIR" "$BIN_DIR" "$STATE_DIR" "$LOG_DIR" "$AGENT_DIR"
+
+cp "$SCRIPT_DIR/bin/azan-config.js" "$BIN_DIR/azan-config.js"
+cp "$SCRIPT_DIR/bin/azan-runner.sh" "$BIN_DIR/azan-runner.sh"
+cp "$SCRIPT_DIR/bin/azan-wake.sh" "$BIN_DIR/azan-wake.sh"
+chmod +x "$BIN_DIR/azan-runner.sh" "$BIN_DIR/azan-wake.sh"
+
+if [ -f "$REPO_ROOT/assets/adhans/Local/default-azan.mp3" ]; then
+    cp "$REPO_ROOT/assets/adhans/Local/default-azan.mp3" "$SUPPORT_DIR/adhan.mp3"
+fi
+if [ -f "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3" ]; then
+    cp "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3" "$SUPPORT_DIR/adhan-fajr.mp3"
+fi
+if [ ! -f "$SUPPORT_DIR/adhan.mp3" ]; then
+    echo "WARNING: $SUPPORT_DIR/adhan.mp3 is missing. Add an mp3 there or set an absolute path in the config."
+fi
+
+if [ -n "$CONFIG_SOURCE" ]; then
+    if [ ! -f "$CONFIG_SOURCE" ]; then
+        echo "Config file not found: $CONFIG_SOURCE" >&2
+        exit 1
+    fi
+    cp "$CONFIG_SOURCE" "$SUPPORT_DIR/azan.conf.json"
+elif [ ! -f "$SUPPORT_DIR/azan.conf.json" ]; then
+    cp "$SCRIPT_DIR/azan.conf.json" "$SUPPORT_DIR/azan.conf.json"
+fi
+echo "Config:  $SUPPORT_DIR/azan.conf.json"
+echo
+
+cat > "$AGENT_PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.azanmaster.runner</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>$BIN_DIR/azan-runner.sh</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>AZAN_SUPPORT_DIR</key>
+        <string>$SUPPORT_DIR</string>
+    </dict>
+    <key>StartInterval</key>
+    <integer>60</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$LOG_DIR/runner.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>$LOG_DIR/runner.err.log</string>
+</dict>
+</plist>
+EOF
+
+cat > "$DAEMON_TMP" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.azanmaster.wake</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>$BIN_DIR/azan-wake.sh</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>AZAN_SUPPORT_DIR</key>
+        <string>$SUPPORT_DIR</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>0</integer>
+        <key>Minute</key>
+        <integer>5</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>$LOG_DIR/wake.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>$LOG_DIR/wake.err.log</string>
+</dict>
+</plist>
+EOF
+
+echo "Requesting admin access for scheduled wake + background daemon..."
+sudo -v
+
+sudo cp "$DAEMON_TMP" "$DAEMON_PLIST"
+sudo chown root:wheel "$DAEMON_PLIST"
+sudo chmod 644 "$DAEMON_PLIST"
+
+echo "Loading playback agent (every 60s)..."
+launchctl bootout "gui/$UID_NUM/com.azanmaster.runner" >/dev/null 2>&1 || true
+if ! launchctl bootstrap "gui/$UID_NUM" "$AGENT_PLIST" >/dev/null 2>&1; then
+    launchctl unload "$AGENT_PLIST" >/dev/null 2>&1 || true
+    launchctl load -w "$AGENT_PLIST"
+fi
+
+echo "Loading wake scheduler daemon..."
+sudo launchctl bootout "system/com.azanmaster.wake" >/dev/null 2>&1 || true
+if ! sudo launchctl bootstrap system "$DAEMON_PLIST" >/dev/null 2>&1; then
+    sudo launchctl unload "$DAEMON_PLIST" >/dev/null 2>&1 || true
+    sudo launchctl load -w "$DAEMON_PLIST"
+fi
+
+echo "Scheduling wake events for the next days..."
+if sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" "$BIN_DIR/azan-wake.sh"; then
+    echo "Wake events scheduled."
+else
+    echo "Wake scheduling reported a problem. See: $LOG_DIR/wake.log"
+fi
+
+echo
+echo "Done. The Mac will now wake and play the Adhan at your configured times."
+echo "Logs: $LOG_DIR"
+echo
+echo "To change times later:"
+echo "  1. Set times in the web app and click 'Download azan.conf.json'."
+echo "  2. Run:  ./apply-config.sh ~/Downloads/azan.conf.json"
+echo
+echo "Tip: keep a laptop plugged in so scheduled wake works reliably."

@@ -6,6 +6,7 @@ import { ThemeManager } from './theme-manager.js';
 import { LocationManager } from './location-manager.js';
 import { DSTManager } from './dst-manager.js';
 import { NotificationManager } from './notification-manager.js';
+import { MacScheduler } from './mac-scheduler.js';
 
 /**
  * Main application initializer
@@ -20,6 +21,7 @@ class AppInitializer {
         this.locationManager = null;
         this.dstManager = null;
         this.notificationManager = null;
+        this.macScheduler = null;
         
         // Default coordinates (Makkah)
         this.defaultCoordinates = {
@@ -82,6 +84,9 @@ class AppInitializer {
         
         // Initialize Adhan player
         this.adhanPlayer = new AdhanPlayer();
+
+        // Initialize the Mac auto-Azan control panel
+        this.macScheduler = new MacScheduler(this.prayerCalculator);
         
         // Initialize Qibla compass
         this.qiblaCompass = new QiblaCompass(coordinates);
@@ -313,11 +318,9 @@ class AppInitializer {
         // Settings quick-jump
         const settingsButton = document.getElementById('settings-btn');
         if (settingsButton) {
-            settingsButton.addEventListener('click', () => {
-                const settingsSection = document.querySelector('.settings-section');
-                if (settingsSection) {
-                    settingsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
+            settingsButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                this.scrollToSettingsSection();
             });
         }
         
@@ -469,6 +472,20 @@ class AppInitializer {
         element.textContent = text;
         element.classList.remove('readiness-ok', 'readiness-warn');
         element.classList.add(isReady ? 'readiness-ok' : 'readiness-warn');
+    }
+
+    /**
+     * Scroll to settings section and briefly highlight it.
+     */
+    scrollToSettingsSection() {
+        const settingsSection = document.getElementById('settings-section') || document.querySelector('.settings-section');
+        if (!settingsSection) {
+            return;
+        }
+
+        settingsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        settingsSection.classList.add('settings-focus');
+        setTimeout(() => settingsSection.classList.remove('settings-focus'), 1400);
     }
     
     /**
