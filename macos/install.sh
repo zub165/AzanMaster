@@ -209,6 +209,7 @@ echo "Logs: $LOG_DIR"
 echo
 echo "To change times later:"
 echo "  1. Set times in the web app and click 'Download azan.conf.json'."
-echo "  2. Run:  ./apply-config.sh ~/Downloads/azan.conf.json"
+echo "  2. Save it where Terminal can read it (for example ~/Desktop, not ~/Downloads)."
+echo "  3. Run:  cd \"$REPO_ROOT/macos\" && ./apply-config.sh ~/Desktop/azan.conf.json"
 echo
 echo "Tip: keep a laptop plugged in so scheduled wake works reliably."
