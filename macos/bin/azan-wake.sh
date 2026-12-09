@@ -22,13 +22,31 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 clear_events() {
+    cancel_one() {
+        local entry="$1"
+        /usr/bin/pmset schedule cancel wakeorpoweron "$entry" "AdhanMaster" >/dev/null 2>&1 \
+            || /usr/bin/pmset schedule cancel wakeorpoweron "$entry" >/dev/null 2>&1 \
+            || true
+    }
+
     if [ -f "$STATE_FILE" ]; then
         while IFS= read -r entry; do
             [ -n "$entry" ] || continue
-            /usr/bin/pmset schedule cancel wakeorpoweron "$entry" >/dev/null 2>&1 || true
+            cancel_one "$entry"
         done < "$STATE_FILE"
         : > "$STATE_FILE"
     fi
+
+    # Also cancel any AdhanMaster events still registered with pmset. This
+    # prevents duplicates if the state file was lost or an old config left
+    # events behind.
+    /usr/bin/pmset -g sched 2>/dev/null \
+        | /usr/bin/sed -n "s/.*wakeorpoweron at \([0-9][0-9]*\/[0-9][0-9]*\/[0-9][0-9]* [0-9][0-9]*:[0-9][0-9]*:[0-9][0-9]*\) by 'AdhanMaster'.*/\1/p" \
+        | while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            cancel_one "$entry"
+            log "cancelled stale wake event $entry"
+        done
 }
 
 mode="${1:-schedule}"

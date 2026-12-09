@@ -292,26 +292,79 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Each prayer uses the Adhan selected on its prayer card above. After changing times, download the config and apply it.';
+        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
+
         this.container.appendChild(note);
 
         const pre = document.createElement('pre');
         pre.className = 'mac-instructions';
-        pre.textContent = [
-            'cd "<this-app-folder>/macos"',
-            './install.sh',
-            '',
-            '# after clicking Download above:',
-            './apply-config.sh ~/Downloads/azan.conf.json'
-        ].join('\n');
+        pre.textContent = this.buildInstallCommands();
         this.container.appendChild(pre);
 
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'mac-btn mac-btn-secondary mac-copy-btn';
         copyBtn.textContent = 'Copy install commands';
-        copyBtn.addEventListener('click', () => this.copyCommands(copyBtn));
+        copyBtn.addEventListener('click', () => this.copyText(this.buildInstallCommands(), copyBtn));
         this.container.appendChild(copyBtn);
+
+        const verifyPre = document.createElement('pre');
+        verifyPre.className = 'mac-instructions';
+        verifyPre.style.marginTop = '12px';
+        verifyPre.textContent = this.buildVerifyCommands();
+        this.container.appendChild(verifyPre);
+
+        const verifyBtn = document.createElement('button');
+        verifyBtn.type = 'button';
+        verifyBtn.className = 'mac-btn mac-btn-secondary mac-copy-btn';
+        verifyBtn.textContent = 'Copy verify commands';
+        verifyBtn.addEventListener('click', () => this.copyText(this.buildVerifyCommands(), verifyBtn));
+        this.container.appendChild(verifyBtn);
+    }
+
+    buildInstallCommands() {
+        return [
+            '# 1. Make sure the app folder exists (clone it if it was deleted)',
+            'APP="$HOME/Desktop/Applications/AzanMaster"',
+            'if [ ! -d "$APP" ]; then',
+            '  mkdir -p "$HOME/Desktop/Applications"',
+            '  git clone https://github.com/zub165/AzanMaster.git "$APP"',
+            'fi',
+            '',
+            '# 2. Install the native helper',
+            'cd "$APP/macos"',
+            'chmod +x *.sh bin/*.sh',
+            './install.sh',
+            '',
+            '# 3. Save azan.conf.json to your Desktop (Downloads may be blocked in Terminal),',
+            '#    then apply it:',
+            './apply-config.sh "$HOME/Desktop/azan.conf.json"'
+        ].join('\n');
+    }
+
+    buildVerifyCommands() {
+        return [
+            '# Show scheduled wake events (should list wakeorpoweron ... by \'AdhanMaster\')',
+            'sudo pmset -g sched',
+            '',
+            '# Show recent playback log lines',
+            'tail -n 20 "$HOME/Library/Application Support/AzanMaster/logs/runner.log"',
+            '',
+            '# If a wake time appears twice, clear AdhanMaster events and reapply:',
+            'cd "$HOME/Desktop/Applications/AzanMaster/macos"',
+            'sudo ./bin/azan-wake.sh --clear && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
+        ].join('\n');
+    }
+
+    async copyText(text, button) {
+        try {
+            await navigator.clipboard.writeText(text);
+            const original = button.textContent;
+            button.textContent = 'Copied!';
+            setTimeout(() => { button.textContent = original; }, 1500);
+        } catch (error) {
+            this.setStatus('Copy failed. Select the commands above and copy manually.');
+        }
     }
 
     syncFromInputs() {
@@ -434,24 +487,7 @@ export class MacScheduler {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        this.setStatus('Downloaded azan.conf.json. Run apply-config.sh to activate these times.');
-    }
-
-    async copyCommands(button) {
-        const text = [
-            'cd "<this-app-folder>/macos"',
-            './install.sh',
-            './apply-config.sh ~/Downloads/azan.conf.json'
-        ].join('\n');
-
-        try {
-            await navigator.clipboard.writeText(text);
-            const original = button.textContent;
-            button.textContent = 'Copied!';
-            setTimeout(() => { button.textContent = original; }, 1500);
-        } catch (error) {
-            this.setStatus('Copy failed. Select the commands above and copy manually.');
-        }
+        this.setStatus('Downloaded azan.conf.json. Save it to your Desktop if Downloads is blocked, then run apply-config.sh.');
     }
 
     setStatus(message) {

@@ -10,6 +10,9 @@ fi
 SRC="$1"
 if [ ! -f "$SRC" ]; then
     echo "Config file not found: $SRC" >&2
+    echo "If the file is in ~/Downloads, macOS may block Terminal from reading it." >&2
+    echo "Save azan.conf.json to ~/Desktop instead, then run:" >&2
+    echo "  $0 ~/Desktop/azan.conf.json" >&2
     exit 1
 fi
 
