@@ -146,7 +146,7 @@ export class WakeAlarm {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'mac-btn mac-btn-secondary adhan-test-btn';
-            button.textContent = 'Test';
+            button.textContent = 'Play';
             button.addEventListener('click', () => this.previewTrack(qari));
 
             row.appendChild(name);
@@ -157,16 +157,10 @@ export class WakeAlarm {
 
     previewTrack(qari) {
         this.previewToken += 1;
-        const token = this.previewToken;
         this.adhanPlayer.playAdhan('preview', qari.id);
         if (this.statusEl) {
-            this.statusEl.textContent = `Testing: ${qari.name}`;
+            this.statusEl.textContent = `Playing: ${qari.name}`;
         }
-        setTimeout(() => {
-            if (this.previewToken === token && this.adhanPlayer.currentPrayer === 'preview') {
-                this.adhanPlayer.stopAdhan();
-            }
-        }, 25000);
     }
 
     start() {
