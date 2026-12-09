@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v4';
+const CACHE_NAME = 'adhan-master-v5';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
@@ -16,6 +16,7 @@ const ASSETS_TO_CACHE = [
   './js/modules/dst-manager.js',
   './js/modules/notification-manager.js',
   './js/modules/mac-scheduler.js',
+  './js/modules/wake-alarm.js',
   './assets/icons/favicon.svg',
   './assets/icons/islamic-pattern.svg',
   'https://cdn.jsdelivr.net/npm/adhan@4.4.3/dist/adhan.min.js',

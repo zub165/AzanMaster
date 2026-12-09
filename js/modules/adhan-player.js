@@ -78,28 +78,40 @@ export class AdhanPlayer {
     }
     
     /**
-     * Load the list of available Qaris
+     * Load the list of available Qaris/Adhan tracks.
+     * Uses the Adhan MP3 files bundled in assets/adhans (verified, works offline).
      * @returns {Array} List of Qari objects
      */
     loadQariList() {
-        // This project does not ship MP3 assets; use CDN audio sources.
-        const cdn = 'https://cdn.islamic.network/adhans/128/';
-        console.log('Loading Qari list with CDN base path:', cdn);
-
-        const defaultAdhan = cdn + 'al-afasy.mp3';
-
-        return [
-            { id: 'adhan1', name: 'Adhan 1 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'adhan2', name: 'Adhan 2 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'adhan3', name: 'Adhan 3 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'adhan', name: 'Adhan (Full) (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'madinah', name: 'Madinah (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'madina', name: 'Madina (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'makkah1', name: 'Makkah 1 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'makkah2', name: 'Makkah 2 (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'makkah', name: 'Makkah (Full) (CDN)', path: defaultAdhan, fajrPath: defaultAdhan },
-            { id: 'fallback', name: 'Default Adhan (CDN)', path: defaultAdhan, fajrPath: defaultAdhan }
+        const base = './assets/adhans/';
+        const tracks = [
+            { id: 'mishary', name: 'Mishary Alafasy (Full)', path: base + 'default/mishary_adhan.mp3' },
+            { id: 'makkah_full', name: 'Makkah (Full)', path: base + 'makkah/makkah_adhan.mp3' },
+            { id: 'madinah_full', name: 'Madinah (Full)', path: base + 'default/madina_adhan.mp3' },
+            { id: 'abdulbasit', name: 'Abdul Basit', path: base + 'makkah/abdul_basit_adhan.mp3' },
+            { id: 'madinah_fajr', name: 'Madinah Fajr', path: base + 'madinah/fajr_adhan.mp3' },
+            { id: 'local_fajr', name: 'Local Fajr', path: base + 'Local/default-azanfajr.mp3' },
+            { id: 'local_azan', name: 'Local Azan', path: base + 'Local/azan.mp3' }
         ];
+
+        for (let n = 1; n <= 21; n++) {
+            tracks.push({ id: `azan${n}`, name: `Azan ${n}`, path: `${base}default/azan${n}.mp3` });
+        }
+
+        console.log(`Loaded ${tracks.length} local Adhan tracks`);
+        return tracks.map(track => ({ ...track, fajrPath: track.path }));
+    }
+
+    /**
+     * Get the default Qari id from storage, falling back to the first track.
+     * @returns {string} Qari id
+     */
+    getDefaultQariId() {
+        const stored = localStorage.getItem('selectedQari');
+        if (stored && this.qaris.some(q => q.id === stored)) {
+            return stored;
+        }
+        return this.qaris[0] ? this.qaris[0].id : '';
     }
     
     /**
@@ -127,9 +139,11 @@ export class AdhanPlayer {
                 });
                 
                 // Set default selection
-                const defaultQari = localStorage.getItem('selectedQari') || 'adhan1';
-                select.value = defaultQari;
-                
+                const defaultQari = this.getDefaultQariId();
+                if (defaultQari) {
+                    select.value = defaultQari;
+                }
+
                 // Add change event listener
                 select.addEventListener('change', () => {
                     const selectedQari = select.value;
@@ -170,7 +184,7 @@ export class AdhanPlayer {
             
             // Use stored Qari if none provided
             if (!qariId) {
-                qariId = localStorage.getItem('selectedQari') || 'adhan1';
+                qariId = this.getDefaultQariId();
                 console.log('Using stored Qari ID:', qariId);
             }
             
@@ -309,8 +323,8 @@ export class AdhanPlayer {
         
         // Try local fallback
         const fallbackPath = (this.currentPrayer === 'fajr' || this.currentPrayer === 'suhoor') 
-            ? './assets/adhans/Local/default-azanfajr.mp3' 
-            : './assets/adhans/Local/default-azan.mp3';
+            ? './assets/adhans/default/adhan_fajr.mp3' 
+            : './assets/adhans/default/adhan.mp3';
             
         console.log('Trying fallback audio:', fallbackPath);
         
@@ -368,11 +382,11 @@ export class AdhanPlayer {
         
         console.log('Trying CDN fallback audio');
         
-        // Try multiple CDN sources
+        // Try multiple bundled sources
         const cdnPaths = [
-            'https://cdn.islamic.network/adhans/128/al-afasy.mp3',
-            'https://www.islamcan.com/audio/adhan/azan1.mp3',
-            'https://www.islamcan.com/audio/adhan/azan2.mp3'
+            './assets/adhans/default/adhan.mp3',
+            './assets/adhans/makkah/makkah_adhan.mp3',
+            './assets/adhans/madinah/fajr_adhan.mp3'
         ];
         
         // Try each CDN path in sequence
@@ -493,7 +507,7 @@ export class AdhanPlayer {
             const timeoutId = setTimeout(() => {
                 // Get the selected Qari for this prayer
                 const qariSelect = document.getElementById(`${prayer}QariSelect`);
-                const qariId = qariSelect ? qariSelect.value : 'adhan1';
+                const qariId = qariSelect ? qariSelect.value : this.getDefaultQariId();
 
                 // Release this timer entry before processing to avoid stale state.
                 this.scheduledAdhans.delete(prayer);

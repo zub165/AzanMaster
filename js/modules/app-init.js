@@ -7,6 +7,7 @@ import { LocationManager } from './location-manager.js';
 import { DSTManager } from './dst-manager.js';
 import { NotificationManager } from './notification-manager.js';
 import { MacScheduler } from './mac-scheduler.js';
+import { WakeAlarm } from './wake-alarm.js';
 
 /**
  * Main application initializer
@@ -22,6 +23,7 @@ class AppInitializer {
         this.dstManager = null;
         this.notificationManager = null;
         this.macScheduler = null;
+        this.wakeAlarm = null;
         
         // Default coordinates (Makkah)
         this.defaultCoordinates = {
@@ -90,6 +92,9 @@ class AppInitializer {
 
         // Initialize the Mac auto-Azan control panel
         this.macScheduler = new MacScheduler(this.prayerCalculator);
+
+        // Initialize the wake-up alarm and Adhan library
+        this.wakeAlarm = new WakeAlarm(this.adhanPlayer, this.prayerCalculator);
         
         // Initialize Qibla compass
         this.qiblaCompass = new QiblaCompass(coordinates);

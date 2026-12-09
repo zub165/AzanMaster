@@ -2038,3 +2038,57 @@ body {
     font-style: normal;
     color: var(--secondary-color);
 }
+
+/* Wake-up alarm and Adhan library */
+.wake-alarm-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.wake-alarm-controls label {
+    font-size: 0.9rem;
+}
+
+.wake-alarm-time {
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #ccc);
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #222);
+}
+
+.wake-alarm-qari {
+    max-width: 240px;
+}
+
+.adhan-library {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    max-height: 320px;
+    overflow-y: auto;
+    margin: 10px 0;
+    padding-right: 4px;
+}
+
+.adhan-library-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(var(--primary-color-rgb), 0.08);
+}
+
+.adhan-library-name {
+    font-size: 0.9rem;
+}
+
+.adhan-test-btn {
+    padding: 4px 10px;
+    font-size: 0.85rem;
+}

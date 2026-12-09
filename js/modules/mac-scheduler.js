@@ -358,19 +358,38 @@ export class MacScheduler {
     downloadConfig() {
         this.syncAndSave();
 
+        const prayers = this.config.prayers.map(prayer => ({
+            name: prayer.name,
+            label: prayer.label,
+            time: prayer.time,
+            enabled: prayer.enabled !== false,
+            useFajrAudio: Boolean(prayer.useFajrAudio)
+        }));
+
+        // Include the wake-up alarm (if enabled) so the native helper wakes and plays for it too.
+        try {
+            const rawAlarm = localStorage.getItem('wakeAlarmConfig');
+            const alarm = rawAlarm ? JSON.parse(rawAlarm) : null;
+            if (alarm && alarm.enabled && alarm.time) {
+                prayers.push({
+                    name: 'wakealarm',
+                    label: 'Wake-Up Alarm',
+                    time: alarm.time,
+                    enabled: true,
+                    useFajrAudio: false
+                });
+            }
+        } catch (error) {
+            console.warn('Unable to read wake alarm for Mac config:', error);
+        }
+
         const payload = {
             enabled: this.config.enabled,
             wake: this.config.wake,
             volume: this.config.volume,
             scheduleDaysAhead: this.config.scheduleDaysAhead,
             audio: this.config.audio,
-            prayers: this.config.prayers.map(prayer => ({
-                name: prayer.name,
-                label: prayer.label,
-                time: prayer.time,
-                enabled: prayer.enabled !== false,
-                useFajrAudio: Boolean(prayer.useFajrAudio)
-            }))
+            prayers
         };
 
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });

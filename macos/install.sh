@@ -64,12 +64,32 @@ cp "$SCRIPT_DIR/bin/azan-runner.sh" "$BIN_DIR/azan-runner.sh"
 cp "$SCRIPT_DIR/bin/azan-wake.sh" "$BIN_DIR/azan-wake.sh"
 chmod +x "$BIN_DIR/azan-runner.sh" "$BIN_DIR/azan-wake.sh"
 
-if [ -f "$REPO_ROOT/assets/adhans/Local/default-azan.mp3" ]; then
-    cp "$REPO_ROOT/assets/adhans/Local/default-azan.mp3" "$SUPPORT_DIR/adhan.mp3"
-fi
-if [ -f "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3" ]; then
-    cp "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3" "$SUPPORT_DIR/adhan-fajr.mp3"
-fi
+copy_if_missing() {
+    local dest="$1"
+    shift
+    if [ -f "$dest" ]; then
+        return 0
+    fi
+    local src
+    for src in "$@"; do
+        if [ -f "$src" ]; then
+            cp "$src" "$dest"
+            return 0
+        fi
+    done
+    return 0
+}
+
+copy_if_missing "$SUPPORT_DIR/adhan.mp3" \
+    "$REPO_ROOT/assets/adhans/default/adhan.mp3" \
+    "$REPO_ROOT/assets/adhans/makkah/makkah_adhan.mp3" \
+    "$REPO_ROOT/assets/adhans/Local/default-azan.mp3"
+
+copy_if_missing "$SUPPORT_DIR/adhan-fajr.mp3" \
+    "$REPO_ROOT/assets/adhans/madinah/fajr_adhan.mp3" \
+    "$REPO_ROOT/assets/adhans/default/adhan_fajr.mp3" \
+    "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3"
+
 if [ ! -f "$SUPPORT_DIR/adhan.mp3" ]; then
     echo "WARNING: $SUPPORT_DIR/adhan.mp3 is missing. Add an mp3 there or set an absolute path in the config."
 fi
