@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v5';
+const CACHE_NAME = 'adhan-master-v6';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
@@ -149,7 +149,8 @@ self.addEventListener('fetch', event => {
             console.error('[Service Worker] Fetch failed:', error);
             
             // For HTML requests when offline, return the offline page
-            if (event.request.headers.get('accept').includes('text/html')) {
+            const accept = event.request.headers.get('accept') || '';
+            if (accept.includes('text/html')) {
               return caches.match('./index.html');
             }
             

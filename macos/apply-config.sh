@@ -15,10 +15,18 @@ fi
 
 TARGET_HOME="$HOME"
 SUPPORT_DIR="${AZAN_SUPPORT_DIR:-$TARGET_HOME/Library/Application Support/AzanMaster}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ADHANS="$SCRIPT_DIR/../assets/adhans"
 
 if [ ! -d "$SUPPORT_DIR" ]; then
     echo "Adhan Master is not installed yet. Run ./install.sh first." >&2
     exit 1
+fi
+
+# Keep the native Adhan library in sync with the bundled tracks.
+if [ -d "$REPO_ADHANS" ]; then
+    mkdir -p "$SUPPORT_DIR/adhans"
+    cp -R "$REPO_ADHANS/." "$SUPPORT_DIR/adhans/"
 fi
 
 cp "$SRC" "$SUPPORT_DIR/azan.conf.json"

@@ -91,7 +91,7 @@ class AppInitializer {
         this.adhanPlayer = new AdhanPlayer();
 
         // Initialize the Mac auto-Azan control panel
-        this.macScheduler = new MacScheduler(this.prayerCalculator);
+        this.macScheduler = new MacScheduler(this.prayerCalculator, this.adhanPlayer);
 
         // Initialize the wake-up alarm and Adhan library
         this.wakeAlarm = new WakeAlarm(this.adhanPlayer, this.prayerCalculator);

@@ -91,15 +91,19 @@ export class QiblaCompass {
     initializeCompassDisplay() {
         const compassInfo = document.querySelector('.compass-info');
         
-        if (this.compassSupported) {
-            compassInfo.textContent = 'Point your device to find Qibla direction';
-        } else {
-            compassInfo.textContent = `Qibla Direction: ${Math.round(this.qiblaDirection)}° from North`;
+        if (compassInfo) {
+            if (this.compassSupported) {
+                compassInfo.textContent = 'Point your device to find Qibla direction';
+            } else {
+                compassInfo.textContent = `Qibla Direction: ${Math.round(this.qiblaDirection)}° from North`;
+            }
         }
         
         // Set initial arrow direction
         const compassArrow = document.querySelector('.compass-arrow');
-        compassArrow.style.transform = `translate(-50%, -100%) rotate(${this.qiblaDirection}deg)`;
+        if (compassArrow) {
+            compassArrow.style.transform = `translate(-50%, -100%) rotate(${this.qiblaDirection}deg)`;
+        }
         
         // Add compass markers
         this.addCompassMarkers();
@@ -218,12 +222,16 @@ export class QiblaCompass {
         
         // Update compass arrow
         const compassArrow = document.querySelector('.compass-arrow');
-        compassArrow.style.transform = `translate(-50%, -100%) rotate(${arrowRotation}deg)`;
+        if (compassArrow) {
+            compassArrow.style.transform = `translate(-50%, -100%) rotate(${arrowRotation}deg)`;
+        }
         
         // Update compass info
         const compassInfo = document.querySelector('.compass-info');
-        const degreesToQibla = Math.round((360 + this.qiblaDirection - heading) % 360);
-        compassInfo.textContent = `Qibla is ${degreesToQibla}° ${this.getDirectionName(degreesToQibla)}`;
+        if (compassInfo) {
+            const degreesToQibla = Math.round((360 + this.qiblaDirection - heading) % 360);
+            compassInfo.textContent = `Qibla is ${degreesToQibla}° ${this.getDirectionName(degreesToQibla)}`;
+        }
     }
     
     /**

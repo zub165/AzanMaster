@@ -14,6 +14,8 @@ export class AdhanPlayer {
         this.audioContext = null;
         this.audioInitialized = false;
         this.isRetrying = false;
+        this.fallbackQueue = [];
+        this.fallbackBusy = false;
         this.scheduledAdhans = new Map();
         this.playLockTtlMs = 90000;
         this.playedSlotTtlMs = 10 * 60 * 1000;
@@ -113,6 +115,44 @@ export class AdhanPlayer {
         }
         return this.qaris[0] ? this.qaris[0].id : '';
     }
+
+    /**
+     * Load the per-prayer Qari map from storage.
+     * @returns {Object} Map of prayer name -> Qari id
+     */
+    loadQariMap() {
+        try {
+            return JSON.parse(localStorage.getItem('qariByPrayer') || '{}') || {};
+        } catch (error) {
+            console.error('Error reading per-prayer Qari map:', error);
+            return {};
+        }
+    }
+
+    /**
+     * Persist the per-prayer Qari map.
+     * @param {Object} map - Map of prayer name -> Qari id
+     */
+    saveQariMap(map) {
+        try {
+            localStorage.setItem('qariByPrayer', JSON.stringify(map));
+        } catch (error) {
+            console.error('Error saving per-prayer Qari map:', error);
+        }
+    }
+
+    /**
+     * Get the selected Qari id for a specific prayer.
+     * @param {string} prayer - Prayer name
+     * @returns {string} Qari id
+     */
+    getQariForPrayer(prayer) {
+        const map = this.loadQariMap();
+        if (map[prayer] && this.qaris.some(q => q.id === map[prayer])) {
+            return map[prayer];
+        }
+        return this.getDefaultQariId();
+    }
     
     /**
      * Populate Qari select dropdowns
@@ -137,19 +177,30 @@ export class AdhanPlayer {
                     option.textContent = qari.name;
                     select.appendChild(option);
                 });
-                
-                // Set default selection
-                const defaultQari = this.getDefaultQariId();
-                if (defaultQari) {
-                    select.value = defaultQari;
+
+                // Per-prayer selects end with "QariSelect" (e.g. "fajrQariSelect").
+                // Other selects (e.g. wakeAlarmQari) keep their own persistence.
+                const suffix = 'QariSelect';
+                const isPrayerSelect = select.id && select.id.endsWith(suffix);
+                const prayerName = isPrayerSelect
+                    ? select.id.slice(0, -suffix.length).toLowerCase()
+                    : null;
+
+                const desired = prayerName
+                    ? this.getQariForPrayer(prayerName)
+                    : this.getDefaultQariId();
+                if (desired) {
+                    select.value = desired;
                 }
 
-                // Add change event listener
-                select.addEventListener('change', () => {
-                    const selectedQari = select.value;
-                    localStorage.setItem('selectedQari', selectedQari);
-                    console.log('Qari selection changed to:', selectedQari);
-                });
+                if (prayerName) {
+                    select.addEventListener('change', () => {
+                        const map = this.loadQariMap();
+                        map[prayerName] = select.value;
+                        this.saveQariMap(map);
+                        console.log(`Qari for ${prayerName} changed to:`, select.value);
+                    });
+                }
             });
             
             console.log('Qari selects populated successfully');
@@ -232,40 +283,71 @@ export class AdhanPlayer {
                 });
             }
             
-            // Add a flag to prevent infinite fallback loops
-            if (!this.isRetrying) {
-                // Play the Adhan
-                const playPromise = this.audio.play();
-                
-                if (playPromise !== undefined) {
-                    playPromise
-                        .then(() => {
-                            console.log('Adhan playback started successfully');
-                            this.isRetrying = false;
-                        })
-                        .catch(error => {
-                            console.error('Error playing Adhan:', error);
-                            if (!this.isRetrying) {
-                                this.isRetrying = true;
-                                this.onAdhanError(error);
-                            }
-                        });
-                }
-                    
-                console.log(`Playing ${prayer} Adhan with Qari: ${qari.name}`);
-            }
+            // Build a fallback queue from the other bundled tracks, then play.
+            this.fallbackQueue = this.getFallbackSources(audioPath);
+            this.fallbackBusy = false;
+            this.startPlayback();
+
+            console.log(`Playing ${prayer} Adhan with Qari: ${qari.name}`);
         } catch (error) {
             console.error('Error in playAdhan:', error);
-            if (!this.isRetrying) {
-                this.isRetrying = true;
-                this.tryFallbackAudio();
-            }
-        } finally {
-            // Reset retry flag after a delay
-            setTimeout(() => {
-                this.isRetrying = false;
-            }, 1000);
+            this.resetButtons();
         }
+    }
+    
+    /**
+     * Start playback on the current audio element, handling failures.
+     */
+    startPlayback() {
+        const playPromise = this.audio.play();
+        if (playPromise !== undefined) {
+            playPromise
+                .then(() => {
+                    console.log('Adhan playback started successfully');
+                    this.isRetrying = false;
+                })
+                .catch(error => {
+                    console.error('Error playing Adhan:', error);
+                    this.tryNextFallback();
+                });
+        }
+    }
+
+    /**
+     * Build an ordered list of bundled fallback sources, excluding the current one.
+     * @param {string} currentPath - Path already attempted
+     * @returns {Array<string>} Fallback paths
+     */
+    getFallbackSources(currentPath) {
+        const sources = [
+            './assets/adhans/default/adhan.mp3',
+            './assets/adhans/makkah/makkah_adhan.mp3',
+            './assets/adhans/madinah/fajr_adhan.mp3',
+            './assets/adhans/default/azan1.mp3'
+        ];
+        return sources.filter(src => src !== currentPath);
+    }
+
+    /**
+     * Advance to the next fallback source, or reset if none remain.
+     */
+    tryNextFallback() {
+        if (this.fallbackBusy) {
+            return;
+        }
+        this.fallbackBusy = true;
+        setTimeout(() => { this.fallbackBusy = false; }, 600);
+
+        const next = this.fallbackQueue && this.fallbackQueue.shift();
+        if (!next) {
+            console.error('All Adhan fallback sources failed');
+            this.resetButtons();
+            return;
+        }
+
+        console.log('Trying fallback Adhan source:', next);
+        this.audio.src = next;
+        this.startPlayback();
     }
     
     /**
@@ -273,14 +355,14 @@ export class AdhanPlayer {
      */
     stopAdhan() {
         try {
+            this.fallbackQueue = [];
             if (this.audio && !this.audio.paused) {
                 console.log('Stopping current Adhan playback');
                 this.audio.pause();
                 this.audio.currentTime = 0;
-                
-                // Reset buttons
-                this.resetButtons();
             }
+            // Always reset buttons so a stopped/ended/paused player is recoverable.
+            this.resetButtons();
         } catch (error) {
             console.error('Error stopping Adhan:', error);
         }
@@ -291,6 +373,7 @@ export class AdhanPlayer {
      */
     onAdhanEnded() {
         console.log('Adhan playback completed');
+        this.fallbackQueue = [];
         this.resetButtons();
     }
     
@@ -302,154 +385,8 @@ export class AdhanPlayer {
         console.error('Adhan playback error:', error);
         console.log('Error code:', this.audio.error ? this.audio.error.code : 'unknown');
         console.log('Current audio src:', this.audio.src);
-        
-        // Try fallback audio if available
-        this.tryFallbackAudio();
-        
-        // Reset buttons
-        this.resetButtons();
-    }
-    
-    /**
-     * Try to play fallback audio
-     */
-    tryFallbackAudio() {
-        if (!this.currentPrayer || this.isRetrying) {
-            console.warn('No current prayer set or already retrying, cannot try fallback');
-            return;
-        }
-        
-        console.log('Trying fallback audio for prayer:', this.currentPrayer);
-        
-        // Try local fallback
-        const fallbackPath = (this.currentPrayer === 'fajr' || this.currentPrayer === 'suhoor') 
-            ? './assets/adhans/default/adhan_fajr.mp3' 
-            : './assets/adhans/default/adhan.mp3';
-            
-        console.log('Trying fallback audio:', fallbackPath);
-        
-        // Create a new audio element for fallback
-        const fallbackAudio = new Audio();
-        fallbackAudio.src = fallbackPath;
-        fallbackAudio.preload = 'auto';
-        
-        // Add event listeners
-        fallbackAudio.addEventListener('canplaythrough', () => {
-            console.log('Fallback audio can play through');
-        });
-        
-        fallbackAudio.addEventListener('error', (e) => {
-            console.error('Fallback audio error:', e);
-            console.log('Fallback error code:', fallbackAudio.error ? fallbackAudio.error.code : 'unknown');
-            
-            // Try CDN fallback as a last resort, only if not already retrying
-            if (!this.isRetrying) {
-                this.isRetrying = true;
-                this.tryCDNFallback();
-            }
-        });
-        
-        // Try to play
-        const playPromise = fallbackAudio.play();
-        if (playPromise !== undefined) {
-            playPromise
-                .then(() => {
-                    console.log('Fallback audio playing successfully');
-                    // Replace the main audio with fallback
-                    this.audio = fallbackAudio;
-                    this.isRetrying = false;
-                })
-                .catch(error => {
-                    console.error('Fallback audio play failed:', error);
-                    
-                    // Try CDN fallback as a last resort, only if not already retrying
-                    if (!this.isRetrying) {
-                        this.isRetrying = true;
-                        this.tryCDNFallback();
-                    }
-                });
-        }
-    }
-    
-    /**
-     * Try to play CDN fallback audio
-     */
-    tryCDNFallback() {
-        if (this.isRetrying) {
-            console.warn('Already retrying, skipping CDN fallback');
-            return;
-        }
-        
-        console.log('Trying CDN fallback audio');
-        
-        // Try multiple bundled sources
-        const cdnPaths = [
-            './assets/adhans/default/adhan.mp3',
-            './assets/adhans/makkah/makkah_adhan.mp3',
-            './assets/adhans/madinah/fajr_adhan.mp3'
-        ];
-        
-        // Try each CDN path in sequence
-        this.tryNextCDN(cdnPaths, 0);
-    }
-    
-    /**
-     * Try next CDN in the list
-     * @param {Array} cdnPaths - List of CDN paths
-     * @param {number} index - Current index
-     */
-    tryNextCDN(cdnPaths, index) {
-        if (this.isRetrying) {
-            console.warn('Already retrying, skipping next CDN');
-            return;
-        }
-        
-        if (index >= cdnPaths.length) {
-            console.error('All CDN fallbacks failed');
-            alert('Unable to play Adhan. Please check your audio settings and internet connection.');
-            this.isRetrying = false;
-            return;
-        }
-        
-        const cdnPath = cdnPaths[index];
-        console.log('Trying CDN fallback audio:', cdnPath);
-        
-        // Create a new audio element for CDN fallback
-        const cdnAudio = new Audio();
-        cdnAudio.src = cdnPath;
-        cdnAudio.preload = 'auto';
-        
-        // Add event listeners
-        cdnAudio.addEventListener('canplaythrough', () => {
-            console.log('CDN audio can play through');
-        });
-        
-        cdnAudio.addEventListener('error', () => {
-            console.error('CDN audio error for path:', cdnPath);
-            // Try next CDN only if not already retrying
-            if (!this.isRetrying) {
-                this.tryNextCDN(cdnPaths, index + 1);
-            }
-        });
-        
-        // Try to play
-        const playPromise = cdnAudio.play();
-        if (playPromise !== undefined) {
-            playPromise
-                .then(() => {
-                    console.log('CDN audio playing successfully');
-                    // Replace the main audio with CDN audio
-                    this.audio = cdnAudio;
-                    this.isRetrying = false;
-                })
-                .catch(error => {
-                    console.error('CDN audio play failed:', error);
-                    // Try next CDN only if not already retrying
-                    if (!this.isRetrying) {
-                        this.tryNextCDN(cdnPaths, index + 1);
-                    }
-                });
-        }
+
+        this.tryNextFallback();
     }
     
     /**

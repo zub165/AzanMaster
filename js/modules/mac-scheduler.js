@@ -9,8 +9,9 @@ const PRAYERS = [
 ];
 
 export class MacScheduler {
-    constructor(prayerCalculator = null) {
+    constructor(prayerCalculator = null, adhanPlayer = null) {
         this.prayerCalculator = prayerCalculator;
+        this.adhanPlayer = adhanPlayer;
         this.container = document.getElementById('macScheduler');
         this.inputs = { prayers: {} };
         this.statusEl = null;
@@ -23,6 +24,28 @@ export class MacScheduler {
 
     setPrayerCalculator(prayerCalculator) {
         this.prayerCalculator = prayerCalculator;
+    }
+
+    /**
+     * Resolve a Qari id to a path relative to the native helper support dir.
+     * Bundled tracks live at ./assets/adhans/... and are copied to <support>/adhans/...
+     * @param {string} qariId - Qari id
+     * @returns {string|null} Relative audio path or null
+     */
+    resolveAudioPath(qariId) {
+        if (!qariId || !this.adhanPlayer || !Array.isArray(this.adhanPlayer.qaris)) {
+            return null;
+        }
+        const qari = this.adhanPlayer.qaris.find(item => item.id === qariId);
+        if (!qari || !qari.path) {
+            return null;
+        }
+        const marker = 'assets/adhans/';
+        const index = qari.path.indexOf(marker);
+        if (index === -1) {
+            return null;
+        }
+        return 'adhans/' + qari.path.slice(index + marker.length);
     }
 
     defaultConfig() {
@@ -269,7 +292,7 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. After changing times, download the config and apply it.';
+        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Each prayer uses the Adhan selected on its prayer card above. After changing times, download the config and apply it.';
         this.container.appendChild(note);
 
         const pre = document.createElement('pre');
@@ -358,25 +381,34 @@ export class MacScheduler {
     downloadConfig() {
         this.syncAndSave();
 
-        const prayers = this.config.prayers.map(prayer => ({
-            name: prayer.name,
-            label: prayer.label,
-            time: prayer.time,
-            enabled: prayer.enabled !== false,
-            useFajrAudio: Boolean(prayer.useFajrAudio)
-        }));
+        const prayers = this.config.prayers.map(prayer => {
+            // Use the Adhan selected on this prayer's card, if any.
+            const select = document.getElementById(`${prayer.name}QariSelect`);
+            const audio = select ? this.resolveAudioPath(select.value) : null;
+
+            return {
+                name: prayer.name,
+                label: prayer.label,
+                time: prayer.time,
+                enabled: prayer.enabled !== false,
+                useFajrAudio: Boolean(prayer.useFajrAudio),
+                audio: audio || undefined
+            };
+        });
 
         // Include the wake-up alarm (if enabled) so the native helper wakes and plays for it too.
         try {
             const rawAlarm = localStorage.getItem('wakeAlarmConfig');
             const alarm = rawAlarm ? JSON.parse(rawAlarm) : null;
             if (alarm && alarm.enabled && alarm.time) {
+                const audio = this.resolveAudioPath(alarm.qariId);
                 prayers.push({
                     name: 'wakealarm',
                     label: 'Wake-Up Alarm',
                     time: alarm.time,
                     enabled: true,
-                    useFajrAudio: false
+                    useFajrAudio: false,
+                    audio: audio || undefined
                 });
             }
         } catch (error) {

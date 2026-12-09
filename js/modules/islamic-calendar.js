@@ -155,8 +155,9 @@ export class IslamicCalendar {
         const days = diff / (1000 * 60 * 60 * 24);
         const lunarCycle = 29.53; // Length of lunar cycle in days
         
-        // Calculate current phase (0 to 7)
-        const phase = Math.round(((days % lunarCycle) / lunarCycle) * 8) % 8;
+        // Normalize negative days (dates before the epoch) into [0, lunarCycle).
+        const normalizedDays = ((days % lunarCycle) + lunarCycle) % lunarCycle;
+        const phase = Math.round((normalizedDays / lunarCycle) * 8) % 8;
         
         return phase;
     }

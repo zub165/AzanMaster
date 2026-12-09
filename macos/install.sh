@@ -90,6 +90,12 @@ copy_if_missing "$SUPPORT_DIR/adhan-fajr.mp3" \
     "$REPO_ROOT/assets/adhans/default/adhan_fajr.mp3" \
     "$REPO_ROOT/assets/adhans/Local/default-azanfajr.mp3"
 
+# Copy the full bundled Adhan library so per-prayer selections work offline.
+if [ -d "$REPO_ROOT/assets/adhans" ]; then
+    mkdir -p "$SUPPORT_DIR/adhans"
+    cp -R "$REPO_ROOT/assets/adhans/." "$SUPPORT_DIR/adhans/"
+fi
+
 if [ ! -f "$SUPPORT_DIR/adhan.mp3" ]; then
     echo "WARNING: $SUPPORT_DIR/adhan.mp3 is missing. Add an mp3 there or set an absolute path in the config."
 fi

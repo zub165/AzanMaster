@@ -89,21 +89,6 @@ export class NotificationManager {
                 
                 // Show welcome notification
                 this.showWelcomeNotification();
-                
-                // Request push subscription if supported
-                if (this.serviceWorkerRegistration && 'pushManager' in this.serviceWorkerRegistration) {
-                    try {
-                        const subscription = await this.serviceWorkerRegistration.pushManager.subscribe({
-                            userVisibleOnly: true,
-                            applicationServerKey: this.urlBase64ToUint8Array(
-                                'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
-                            )
-                        });
-                        console.log('Push subscription successful:', subscription);
-                    } catch (error) {
-                        console.error('Error subscribing to push notifications:', error);
-                    }
-                }
             } else {
                 // Show banner
                 this.showNotificationBanner();
