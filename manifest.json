@@ -57,22 +57,6 @@
       "purpose": "any maskable"
     }
   ],
-  "screenshots": [
-    {
-      "src": "./assets/screenshots/screenshot1.jpg",
-      "sizes": "1280x720",
-      "type": "image/jpeg",
-      "form_factor": "wide",
-      "label": "Adhan Master Prayer Times"
-    },
-    {
-      "src": "./assets/screenshots/screenshot2.jpg",
-      "sizes": "720x1280",
-      "type": "image/jpeg",
-      "form_factor": "narrow",
-      "label": "Adhan Master on Mobile"
-    }
-  ],
   "categories": ["utilities", "lifestyle", "religious"],
   "lang": "en-US",
   "dir": "ltr",

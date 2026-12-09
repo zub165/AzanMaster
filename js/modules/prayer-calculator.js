@@ -15,6 +15,7 @@ export class PrayerTimeCalculator {
         this.madhab = 'Shafi';
         this.prayerTimes = {};
         this.nextPrayer = null;
+        this.nextPrayerTomorrow = false;
         this.useAPI = true; // Default to using API
         this.apiCache = {}; // Cache API responses
         this.apiLastFetch = null; // Last API fetch time
@@ -471,22 +472,37 @@ export class PrayerTimeCalculator {
         const now = new Date();
         let nextPrayer = null;
         let minDiff = Infinity;
-        
+        let earliestPrayer = null;
+        let earliestTime = Infinity;
+
         // Check each prayer time
         for (const prayer in this.prayerTimes) {
             const prayerTime = this.prayerTimes[prayer];
             if (!prayerTime) continue; // Skip if prayer time is null
-            
+
             const diff = prayerTime - now;
-            
+
             // If prayer time is in the future and closer than current next prayer
             if (diff > 0 && diff < minDiff) {
                 minDiff = diff;
                 nextPrayer = prayer;
             }
+
+            // Track the earliest prayer of the day for rollover after the last one.
+            if (prayerTime.valueOf() < earliestTime) {
+                earliestTime = prayerTime.valueOf();
+                earliestPrayer = prayer;
+            }
         }
-        
-        this.nextPrayer = nextPrayer;
+
+        if (nextPrayer) {
+            this.nextPrayer = nextPrayer;
+            this.nextPrayerTomorrow = false;
+        } else {
+            // All of today's prayers have passed; the next one is tomorrow.
+            this.nextPrayer = earliestPrayer;
+            this.nextPrayerTomorrow = Boolean(earliestPrayer);
+        }
     }
     
     /**
@@ -511,8 +527,14 @@ export class PrayerTimeCalculator {
             return '';
         }
         
+        // If this is the next prayer and all of today's times passed, target tomorrow.
+        let target = prayerTime;
+        if (this.nextPrayerTomorrow && prayer === this.nextPrayer) {
+            target = new Date(prayerTime.getTime() + 24 * 60 * 60 * 1000);
+        }
+        
         // Calculate time difference
-        let diff = prayerTime - now;
+        let diff = target - now;
         
         // If prayer time has passed, show "Passed today"
         if (diff < 0) {

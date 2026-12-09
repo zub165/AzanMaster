@@ -40,29 +40,48 @@ export class QiblaCompass {
      * Check if compass is supported on this device
      */
     checkCompassSupport() {
-        if (window.DeviceOrientationEvent) {
-            window.addEventListener('deviceorientation', (event) => {
-                // Check if we have the data we need
-                if (event.alpha !== null) {
-                    this.compassSupported = true;
-                    this.handleDeviceOrientation(event);
-                }
-            }, { once: true });
-            
-            // Request permission for iOS devices
-            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-                document.querySelector('.qibla-compass').addEventListener('click', () => {
-                    DeviceOrientationEvent.requestPermission()
-                        .then(permissionState => {
-                            if (permissionState === 'granted') {
-                                window.addEventListener('deviceorientation', (event) => {
-                                    this.handleDeviceOrientation(event);
-                                });
-                            }
-                        })
-                        .catch(console.error);
-                });
+        if (!window.DeviceOrientationEvent) {
+            return;
+        }
+
+        // Single persistent listener; permissions only gate delivery on iOS.
+        window.addEventListener('deviceorientation', (event) => {
+            if (event.alpha === null || event.alpha === undefined) {
+                return;
             }
+            this.compassSupported = true;
+            this.handleDeviceOrientation(event);
+        });
+
+        // Request permission for iOS devices (only once per tap).
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const compass = document.querySelector('.qibla-compass');
+            if (!compass) {
+                return;
+            }
+
+            compass.addEventListener('click', () => {
+                if (this.permissionRequested) {
+                    return;
+                }
+                this.permissionRequested = true;
+
+                DeviceOrientationEvent.requestPermission()
+                    .then(permissionState => {
+                        this.permissionRequested = false;
+                        if (permissionState === 'granted') {
+                            this.compassSupported = true;
+                            const compassInfo = document.querySelector('.compass-info');
+                            if (compassInfo) {
+                                compassInfo.textContent = 'Point your device to find Qibla direction';
+                            }
+                        }
+                    })
+                    .catch(error => {
+                        this.permissionRequested = false;
+                        console.error(error);
+                    });
+            });
         }
     }
     
@@ -165,7 +184,7 @@ export class QiblaCompass {
      * @param {DeviceOrientationEvent} event - Device orientation event
      */
     handleDeviceOrientation(event) {
-        if (!event.alpha) return;
+        if (event.alpha === null || event.alpha === undefined) return;
         
         // Get device heading (alpha) in degrees
         let heading = event.alpha;

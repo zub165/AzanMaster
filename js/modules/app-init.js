@@ -81,6 +81,9 @@ class AppInitializer {
             coordinates,
             this.dstManager.isDSTActive()
         );
+
+        // Restore saved calculation preferences
+        this.applySavedPrayerSettings();
         
         // Initialize Adhan player
         this.adhanPlayer = new AdhanPlayer();
@@ -158,14 +161,13 @@ class AppInitializer {
                     // Check if this is the next prayer
                     if (this.prayerCalculator.isNextPrayer(prayerName)) {
                         card.classList.add('active');
-                        
-                        // Schedule Adhan if needed
-                        this.adhanPlayer.scheduleAdhan(prayerName, prayerTimes[prayerName]);
                     } else {
                         card.classList.remove('active');
                     }
                 }
             });
+
+            this.scheduleObligatoryAdhans(prayerTimes);
             
             // Update calculation source indicator
             const calculationSourceElement = document.getElementById('calculationSource');
@@ -197,6 +199,63 @@ class AppInitializer {
         }
     }
     
+    /**
+     * Schedule Adhan for the five obligatory prayers that are still upcoming today,
+     * and roll over to tomorrow for the next prayer once the day's prayers have passed.
+     * @param {Object} prayerTimes - Prayer times keyed by name
+     */
+    scheduleObligatoryAdhans(prayerTimes) {
+        const obligatory = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+        const now = new Date();
+
+        obligatory.forEach(name => {
+            const value = prayerTimes[name];
+            if (!value) return;
+            const time = new Date(value);
+            if (time > now) {
+                this.adhanPlayer.scheduleAdhan(name, time);
+            }
+        });
+
+        if (this.prayerCalculator.nextPrayerTomorrow &&
+            obligatory.includes(this.prayerCalculator.nextPrayer)) {
+            const name = this.prayerCalculator.nextPrayer;
+            const value = prayerTimes[name];
+            if (value) {
+                const tomorrow = new Date(value);
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                this.adhanPlayer.scheduleAdhan(name, tomorrow);
+            }
+        }
+    }
+
+    /**
+     * Restore saved calculation method, madhab, and API source preferences.
+     */
+    applySavedPrayerSettings() {
+        const method = localStorage.getItem('calculationMethod');
+        if (method) {
+            this.prayerCalculator.setCalculationMethod(method);
+            const select = document.getElementById('calculationMethod');
+            if (select) select.value = method;
+        }
+
+        const madhab = localStorage.getItem('madhab');
+        if (madhab) {
+            this.prayerCalculator.setMadhab(madhab);
+            const radio = document.querySelector(`input[name="madhab"][value="${madhab}"]`);
+            if (radio) radio.checked = true;
+        }
+
+        const useAPI = localStorage.getItem('useAPI');
+        if (useAPI !== null) {
+            const enabled = useAPI === 'true';
+            this.prayerCalculator.setUseAPI(enabled);
+            const checkbox = document.getElementById('useAPI');
+            if (checkbox) checkbox.checked = enabled;
+        }
+    }
+
     /**
      * Update Islamic calendar display
      */
@@ -264,6 +323,7 @@ class AppInitializer {
         // Calculation method change
         document.getElementById('calculationMethod').addEventListener('change', (e) => {
             this.prayerCalculator.setCalculationMethod(e.target.value);
+            localStorage.setItem('calculationMethod', e.target.value);
             this.updatePrayerTimes();
         });
         
@@ -271,6 +331,7 @@ class AppInitializer {
         document.querySelectorAll('input[name="madhab"]').forEach(input => {
             input.addEventListener('change', (e) => {
                 this.prayerCalculator.setMadhab(e.target.value);
+                localStorage.setItem('madhab', e.target.value);
                 this.updatePrayerTimes();
             });
         });
@@ -287,6 +348,7 @@ class AppInitializer {
         // API calculation toggle
         document.getElementById('useAPI').addEventListener('change', (e) => {
             this.prayerCalculator.setUseAPI(e.target.checked);
+            localStorage.setItem('useAPI', String(e.target.checked));
             this.prayerCalculator.clearCache(); // Clear cache when switching
             this.updatePrayerTimes();
         });
