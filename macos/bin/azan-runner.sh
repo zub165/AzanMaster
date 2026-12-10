@@ -37,18 +37,26 @@ fi
 
 TODAY="$(date +%Y-%m-%d)"
 NOW="$(date +%s)"
-PLAY_WINDOW_SECONDS=600
+PLAY_WINDOW_SECONDS=900   # keep trying for 15 min after the prayer time
+EARLY_WAIT_SECONDS=90     # if the wake happened a bit early, wait for the time
 
-printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r ptag name time enabled audio; do
+has_caffeinate=0
+[ -x /usr/bin/caffeinate ] && has_caffeinate=1
+
+printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
     [ "$ptag" = "PRAYER" ] || continue
+    [ "$pdate" = "$TODAY" ] || continue
     [ "$enabled" = "1" ] || continue
     [ -n "$time" ] || continue
 
-    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M" "$TODAY $time" +%s 2>/dev/null)"
+    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M" "$pdate $time" +%s 2>/dev/null)"
     [ -n "$prayer_epoch" ] || continue
 
-    diff=$(( NOW - prayer_epoch ))
-    if [ "$diff" -lt 0 ] || [ "$diff" -gt "$PLAY_WINDOW_SECONDS" ]; then
+    diff=$(( prayer_epoch - NOW ))
+    if [ "$diff" -gt "$EARLY_WAIT_SECONDS" ]; then
+        continue
+    fi
+    if [ "$diff" -lt $((-PLAY_WINDOW_SECONDS)) ]; then
         continue
     fi
 
@@ -77,9 +85,23 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
 
     volume="$(/usr/bin/awk -v v="$gvol" 'BEGIN { x = v / 10; if (x < 0) x = 0; if (x > 1) x = 1; printf "%.2f", x }')"
 
+    # If the scheduled wake fired slightly early, hold the Mac awake and wait
+    # until the exact prayer minute before playing.
+    if [ "$diff" -gt 0 ]; then
+        if [ "$has_caffeinate" = "1" ]; then
+            /usr/bin/caffeinate -u -t $((diff + 120)) >/dev/null 2>&1 &
+        fi
+        sleep "$diff"
+    fi
+
     : > "$marker"
     log "playing $name at $time (offset ${diff}s) volume=$volume file=$audio_path"
-    /usr/bin/afplay -v "$volume" "$audio_path"
+
+    if [ "$has_caffeinate" = "1" ]; then
+        /usr/bin/caffeinate -i /usr/bin/afplay -v "$volume" "$audio_path"
+    else
+        /usr/bin/afplay -v "$volume" "$audio_path"
+    fi
     log "finished $name"
 done
 

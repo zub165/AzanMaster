@@ -9,6 +9,10 @@ STATE_DIR="$SUPPORT_DIR/state"
 LOG_DIR="$SUPPORT_DIR/logs"
 LOG_FILE="$LOG_DIR/wake.log"
 STATE_FILE="$STATE_DIR/scheduled_wakes.txt"
+SCHED_STATE="$STATE_DIR/last_schedule.txt"
+
+# Wake the Mac a little before the Adhan so the runner is ready to play.
+WAKE_LEAD_SECONDS=60
 
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 
@@ -49,11 +53,35 @@ clear_events() {
         done
 }
 
+config_hash() {
+    /sbin/md5 -q "$CONFIG_PATH" 2>/dev/null \
+        || /usr/bin/cksum "$CONFIG_PATH" 2>/dev/null | /usr/bin/awk '{print $1}'
+}
+
 mode="${1:-schedule}"
 if [ "$mode" = "--clear" ]; then
     clear_events
+    : > "$SCHED_STATE"
     log "cleared scheduled wake events"
     exit 0
+fi
+
+if [ ! -f "$CONFIG_PATH" ]; then
+    log "config not found: $CONFIG_PATH"
+    exit 1
+fi
+
+# The daemon calls with --if-needed so we only rebuild the pmset queue when the
+# day changes or the config changes. This is cheap enough to run on every wake.
+if [ "$mode" = "--if-needed" ]; then
+    today="$(date +%Y-%m-%d)"
+    current_hash="$(config_hash)"
+    if [ -f "$SCHED_STATE" ]; then
+        read -r last_day last_hash < "$SCHED_STATE" || true
+        if [ "${last_day:-}" = "$today" ] && [ "${last_hash:-}" = "$current_hash" ]; then
+            exit 0
+        fi
+    fi
 fi
 
 CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SUPPORT_DIR/bin/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
@@ -67,6 +95,7 @@ IFS=$'\t' read -r tag genabled gvol gwake gdays gdef gfajr <<< "$GLOBAL_LINE"
 
 if [ "${gwake:-0}" != "1" ]; then
     clear_events
+    : > "$SCHED_STATE"
     log "wake scheduling disabled by config; cleared existing events"
     exit 0
 fi
@@ -82,27 +111,30 @@ clear_events
 NOW="$(date +%s)"
 SCHEDULED=0
 
-for ((d = 0; d < gdays; d++)); do
-    day_date="$(date -v+"${d}"d +%m/%d/%y)"
-    while IFS=$'\t' read -r ptag name time enabled audio; do
-        [ "$ptag" = "PRAYER" ] || continue
-        [ "$enabled" = "1" ] || continue
-        [ -n "$time" ] || continue
+while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
+    [ "$ptag" = "PRAYER" ] || continue
+    [ "$enabled" = "1" ] || continue
+    [ "$pwake" = "1" ] || continue
+    [ -n "$pdate" ] || continue
+    [ -n "$time" ] || continue
 
-        entry="$day_date $time:00"
-        epoch="$(date -j -f "%m/%d/%y %H:%M:%S" "$entry" +%s 2>/dev/null)"
-        [ -n "$epoch" ] || continue
-        if [ "$epoch" -le $((NOW + 30)) ]; then
-            continue
-        fi
+    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M" "$pdate $time" +%s 2>/dev/null)"
+    [ -n "$prayer_epoch" ] || continue
 
-        if /usr/bin/pmset schedule wakeorpoweron "$entry" "AdhanMaster" >/dev/null 2>&1; then
-            echo "$entry" >> "$STATE_FILE"
-            SCHEDULED=$((SCHEDULED + 1))
-        else
-            log "failed to schedule wake for $entry"
-        fi
-    done < <(printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p')
-done
+    wake_epoch=$((prayer_epoch - WAKE_LEAD_SECONDS))
+    if [ "$wake_epoch" -le $((NOW + 30)) ]; then
+        continue
+    fi
 
+    entry="$(date -r "$wake_epoch" "+%m/%d/%y %H:%M:%S")"
+
+    if /usr/bin/pmset schedule wakeorpoweron "$entry" "AdhanMaster" >/dev/null 2>&1; then
+        echo "$entry" >> "$STATE_FILE"
+        SCHEDULED=$((SCHEDULED + 1))
+    else
+        log "failed to schedule wake for $pdate $time"
+    fi
+done < <(printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p')
+
+printf '%s %s\n' "$(date +%Y-%m-%d)" "$(config_hash)" > "$SCHED_STATE"
 log "scheduled $SCHEDULED wake events over $gdays day(s)"

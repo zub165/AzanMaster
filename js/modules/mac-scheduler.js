@@ -1,11 +1,11 @@
 const STORAGE_KEY = 'macAzanConfig';
 
 const PRAYERS = [
-    { name: 'fajr', label: 'Fajr', time: '05:12', useFajrAudio: true },
-    { name: 'dhuhr', label: 'Dhuhr', time: '12:34', useFajrAudio: false },
-    { name: 'asr', label: 'Asr', time: '15:45', useFajrAudio: false },
-    { name: 'maghrib', label: 'Maghrib', time: '18:20', useFajrAudio: false },
-    { name: 'isha', label: 'Isha', time: '19:45', useFajrAudio: false }
+    { name: 'fajr', label: 'Fajr', time: '05:12', useFajrAudio: true, wake: true },
+    { name: 'dhuhr', label: 'Dhuhr', time: '12:34', useFajrAudio: false, wake: true },
+    { name: 'asr', label: 'Asr', time: '15:45', useFajrAudio: false, wake: true },
+    { name: 'maghrib', label: 'Maghrib', time: '18:20', useFajrAudio: false, wake: true },
+    { name: 'isha', label: 'Isha', time: '19:45', useFajrAudio: false, wake: true }
 ];
 
 export class MacScheduler {
@@ -223,7 +223,7 @@ export class MacScheduler {
         group.className = 'setting-group';
 
         const heading = document.createElement('label');
-        heading.textContent = 'Azan prayer times (24-hour)';
+        heading.textContent = 'Azan prayer times (24-hour) — tick “Wake” to wake the Mac for that prayer';
         group.appendChild(heading);
 
         const list = document.createElement('div');
@@ -256,11 +256,31 @@ export class MacScheduler {
                 this.syncAndSave();
             });
 
-            this.inputs.prayers[prayer.name] = { enabled: input, time: timeInput };
+            const wakeLabel = document.createElement('label');
+            wakeLabel.className = 'mac-prayer-wake';
+
+            const wakeInput = document.createElement('input');
+            wakeInput.type = 'checkbox';
+            wakeInput.className = 'mac-wake-checkbox';
+            wakeInput.checked = prayer.wake !== false;
+            wakeInput.setAttribute('aria-label', `Wake the Mac for ${prayer.label}`);
+            wakeInput.addEventListener('change', () => {
+                prayer.wake = wakeInput.checked;
+                this.syncAndSave();
+            });
+
+            const wakeText = document.createElement('span');
+            wakeText.textContent = 'Wake';
+
+            wakeLabel.appendChild(wakeInput);
+            wakeLabel.appendChild(wakeText);
+
+            this.inputs.prayers[prayer.name] = { enabled: input, time: timeInput, wake: wakeInput };
 
             row.appendChild(input);
             row.appendChild(name);
             row.appendChild(timeInput);
+            row.appendChild(wakeLabel);
             list.appendChild(row);
         });
 
@@ -292,7 +312,7 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
+        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Prayer times are recalculated for every day from your location, so you only re-apply the config when your location, calculation method, volume, or Adhan changes. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
 
         this.container.appendChild(note);
 
@@ -382,6 +402,7 @@ export class MacScheduler {
             if (!refs) return;
             prayer.enabled = refs.enabled.checked;
             prayer.time = refs.time.value || '00:00';
+            if (refs.wake) prayer.wake = refs.wake.checked;
         });
     }
 
@@ -444,6 +465,7 @@ export class MacScheduler {
                 label: prayer.label,
                 time: prayer.time,
                 enabled: prayer.enabled !== false,
+                wake: prayer.wake !== false,
                 useFajrAudio: Boolean(prayer.useFajrAudio),
                 audio: audio || undefined
             };
@@ -460,6 +482,7 @@ export class MacScheduler {
                     label: 'Wake-Up Alarm',
                     time: alarm.time,
                     enabled: true,
+                    wake: true,
                     useFajrAudio: false,
                     audio: audio || undefined
                 });
@@ -477,6 +500,22 @@ export class MacScheduler {
             prayers
         };
 
+        // Include the location + calculation settings so the native helper can
+        // recompute accurate times for every scheduled day instead of replaying
+        // a single stale snapshot.
+        const calculator = this.prayerCalculator;
+        const coords = calculator && calculator.coordinates;
+        if (coords &&
+            typeof coords.latitude === 'number' &&
+            typeof coords.longitude === 'number') {
+            payload.location = {
+                latitude: coords.latitude,
+                longitude: coords.longitude
+            };
+            payload.method = calculator.calculationMethod || 'MuslimWorldLeague';
+            payload.madhab = calculator.madhab || 'Shafi';
+        }
+
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -487,7 +526,7 @@ export class MacScheduler {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        this.setStatus('Downloaded azan.conf.json. Save it to your Desktop if Downloads is blocked, then run apply-config.sh.');
+        this.setStatus('Downloaded azan.conf.json. Save it to your Desktop if Downloads is blocked, then run apply-config.sh. Times are recalculated each day from your location after that.');
     }
 
     setStatus(message) {

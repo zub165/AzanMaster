@@ -152,6 +152,7 @@ cat > "$DAEMON_TMP" <<EOF
     <array>
         <string>/bin/bash</string>
         <string>$BIN_DIR/azan-wake.sh</string>
+        <string>--if-needed</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
@@ -160,13 +161,8 @@ cat > "$DAEMON_TMP" <<EOF
     </dict>
     <key>RunAtLoad</key>
     <true/>
-    <key>StartCalendarInterval</key>
-    <dict>
-        <key>Hour</key>
-        <integer>0</integer>
-        <key>Minute</key>
-        <integer>5</integer>
-    </dict>
+    <key>StartInterval</key>
+    <integer>900</integer>
     <key>StandardOutPath</key>
     <string>$LOG_DIR/wake.out.log</string>
     <key>StandardErrorPath</key>
@@ -207,8 +203,10 @@ echo
 echo "Done. The Mac will now wake and play the Adhan at your configured times."
 echo "Logs: $LOG_DIR"
 echo
-echo "To change times later:"
-echo "  1. Set times in the web app and click 'Download azan.conf.json'."
+echo "Prayer times are recalculated for every day automatically when the config"
+echo "includes your location. Update the config only when your location, method,"
+echo "volume, or Qari change:"
+echo "  1. In the web app, click 'Download azan.conf.json'."
 echo "  2. Save it where Terminal can read it (for example ~/Desktop, not ~/Downloads)."
 echo "  3. Run:  cd \"$REPO_ROOT/macos\" && ./apply-config.sh ~/Desktop/azan.conf.json"
 echo

@@ -1981,6 +1981,23 @@ body {
     font-size: 1rem;
 }
 
+.mac-prayer-wake {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--text-secondary, var(--text-color));
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.mac-wake-checkbox {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
 .mac-scheduler-actions {
     display: flex;
     flex-wrap: wrap;

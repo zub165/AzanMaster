@@ -32,6 +32,17 @@ if [ -d "$REPO_ADHANS" ]; then
     cp -R "$REPO_ADHANS/." "$SUPPORT_DIR/adhans/"
 fi
 
+# Refresh the helper scripts too, so config changes also pick up updated logic.
+SCRIPT_SRC="$SCRIPT_DIR/bin"
+SCRIPT_DST="$SUPPORT_DIR/bin"
+if [ -d "$SCRIPT_SRC" ]; then
+    mkdir -p "$SCRIPT_DST"
+    cp "$SCRIPT_SRC/azan-config.js" "$SCRIPT_DST/azan-config.js"
+    cp "$SCRIPT_SRC/azan-runner.sh" "$SCRIPT_DST/azan-runner.sh"
+    cp "$SCRIPT_SRC/azan-wake.sh" "$SCRIPT_DST/azan-wake.sh"
+    chmod +x "$SCRIPT_DST/azan-runner.sh" "$SCRIPT_DST/azan-wake.sh"
+fi
+
 cp "$SRC" "$SUPPORT_DIR/azan.conf.json"
 echo "Config installed to: $SUPPORT_DIR/azan.conf.json"
 
