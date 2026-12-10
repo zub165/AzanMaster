@@ -11,6 +11,7 @@ export class QiblaCompass {
         this.coordinates = coordinates;
         this.qiblaDirection = 0;
         this.compassSupported = false;
+        this.permissionRequested = false;
         
         // Kaaba coordinates
         this.kaabaCoordinates = {

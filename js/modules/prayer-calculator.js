@@ -17,6 +17,7 @@ export class PrayerTimeCalculator {
         this.nextPrayer = null;
         this.nextPrayerTomorrow = false;
         this.useAPI = true; // Default to using API
+        this.lastCalculationSource = 'local'; // Source actually used for the latest calculation
         this.apiCache = {}; // Cache API responses
         this.apiLastFetch = null; // Last API fetch time
         
@@ -124,6 +125,7 @@ export class PrayerTimeCalculator {
                     // If API call was successful, use those times
                     if (prayerTimes && Object.keys(prayerTimes).length > 0) {
                         this.prayerTimes = prayerTimes;
+                        this.lastCalculationSource = 'api';
                         this.determineNextPrayer();
                         return this.prayerTimes;
                     }
@@ -147,14 +149,20 @@ export class PrayerTimeCalculator {
      */
     calculatePrayerTimesLocally() {
         try {
+            const adhanLib = this.getAdhanLibrary();
+            if (!adhanLib) {
+                console.error('Adhan library not loaded — cannot calculate locally');
+                return {};
+            }
+
             const date = new Date();
-            const coordinates = new adhan.Coordinates(this.coordinates.latitude, this.coordinates.longitude);
+            const coordinates = new adhanLib.Coordinates(this.coordinates.latitude, this.coordinates.longitude);
             
             // Create calculation parameters based on selected method
             const params = this.getCalculationParameters();
             
             // Calculate prayer times
-            const prayerTimes = new adhan.PrayerTimes(coordinates, date, params);
+            const prayerTimes = new adhanLib.PrayerTimes(coordinates, date, params);
             
             // Apply DST adjustment if needed
             if (this.isDST) {
@@ -177,6 +185,7 @@ export class PrayerTimeCalculator {
             };
             
             // Determine next prayer
+            this.lastCalculationSource = 'local';
             this.determineNextPrayer();
             
             return this.prayerTimes;
@@ -311,7 +320,17 @@ export class PrayerTimeCalculator {
      */
     calculateAdditionalTimesFromAPI(apiTimes) {
         const additionalTimes = {};
-        
+
+        // Without Fajr and Isha we cannot derive the night-based times.
+        if (!apiTimes || !apiTimes.fajr || !apiTimes.isha) {
+            additionalTimes.tahajjud = null;
+            additionalTimes.suhoor = apiTimes && apiTimes.fajr
+                ? new Date(apiTimes.fajr.getTime() - 20 * 60 * 1000)
+                : null;
+            additionalTimes.ishraq = null;
+            return additionalTimes;
+        }
+
         // Calculate Tahajjud time (middle of the night between Isha and Fajr)
         const ishaDate = new Date(apiTimes.isha);
         const fajrDate = new Date(apiTimes.fajr);
@@ -333,7 +352,7 @@ export class PrayerTimeCalculator {
         // Use API sunrise directly when available.
         const sunriseBase = apiTimes.sunrise
             ? new Date(apiTimes.sunrise)
-            : new Date((apiTimes.fajr.getTime() + apiTimes.dhuhr.getTime()) / 2);
+            : new Date((apiTimes.fajr.getTime() + (apiTimes.dhuhr ? apiTimes.dhuhr.getTime() : apiTimes.fajr.getTime())) / 2);
         const ishraqTime = new Date(sunriseBase);
         ishraqTime.setMinutes(ishraqTime.getMinutes() + 20);
         additionalTimes.ishraq = ishraqTime;
@@ -367,50 +386,69 @@ export class PrayerTimeCalculator {
      * Get calculation parameters based on selected method
      * @returns {adhan.CalculationParameters} Calculation parameters
      */
+    /**
+     * Resolve the official Adhan.js global (UMD exposes `adhan`).
+     * @returns {Object|null}
+     */
+    getAdhanLibrary() {
+        if (typeof adhan !== 'undefined' && adhan && adhan.Coordinates && adhan.PrayerTimes) {
+            return adhan;
+        }
+        if (typeof window !== 'undefined' && window.adhan && window.adhan.Coordinates) {
+            return window.adhan;
+        }
+        return null;
+    }
+
     getCalculationParameters() {
+        const adhanLib = this.getAdhanLibrary();
+        if (!adhanLib) {
+            throw new Error('Adhan library is not available');
+        }
+
         let params;
         
         // Set calculation method
         switch (this.calculationMethod) {
             case 'MuslimWorldLeague':
-                params = adhan.CalculationMethod.MuslimWorldLeague();
+                params = adhanLib.CalculationMethod.MuslimWorldLeague();
                 break;
             case 'Egyptian':
-                params = adhan.CalculationMethod.Egyptian();
+                params = adhanLib.CalculationMethod.Egyptian();
                 break;
             case 'Karachi':
-                params = adhan.CalculationMethod.Karachi();
+                params = adhanLib.CalculationMethod.Karachi();
                 break;
             case 'UmmAlQura':
-                params = adhan.CalculationMethod.UmmAlQura();
+                params = adhanLib.CalculationMethod.UmmAlQura();
                 break;
             case 'Dubai':
-                params = adhan.CalculationMethod.Dubai();
+                params = adhanLib.CalculationMethod.Dubai();
                 break;
             case 'MoonsightingCommittee':
-                params = adhan.CalculationMethod.MoonsightingCommittee();
+                params = adhanLib.CalculationMethod.MoonsightingCommittee();
                 break;
             case 'NorthAmerica':
-                params = adhan.CalculationMethod.NorthAmerica();
+                params = adhanLib.CalculationMethod.NorthAmerica();
                 break;
             case 'Kuwait':
-                params = adhan.CalculationMethod.Kuwait();
+                params = adhanLib.CalculationMethod.Kuwait();
                 break;
             case 'Qatar':
-                params = adhan.CalculationMethod.Qatar();
+                params = adhanLib.CalculationMethod.Qatar();
                 break;
             case 'Tehran':
-                params = adhan.CalculationMethod.Tehran();
+                params = adhanLib.CalculationMethod.Tehran();
                 break;
             default:
-                params = adhan.CalculationMethod.MuslimWorldLeague();
+                params = adhanLib.CalculationMethod.MuslimWorldLeague();
         }
         
         // Set madhab
-        params.madhab = this.madhab === 'Hanafi' ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
+        params.madhab = this.madhab === 'Hanafi' ? adhanLib.Madhab.Hanafi : adhanLib.Madhab.Shafi;
         
-        // Set high latitude rule
-        params.highLatitudeRule = adhan.HighLatitudeRule.AngleBased;
+        // Official Adhan.js has no AngleBased — use TwilightAngle.
+        params.highLatitudeRule = adhanLib.HighLatitudeRule.TwilightAngle;
         
         // Apply any custom adjustments
         for (const prayer in this.calculationParams.adjustments) {
@@ -437,7 +475,15 @@ export class PrayerTimeCalculator {
      * @returns {Object} Additional prayer times
      */
     calculateAdditionalTimes(prayerTimes) {
-        const additionalTimes = {};
+        const additionalTimes = {
+            tahajjud: null,
+            suhoor: null,
+            ishraq: null
+        };
+
+        if (!prayerTimes || !prayerTimes.fajr || !prayerTimes.isha) {
+            return additionalTimes;
+        }
         
         // Calculate Tahajjud time (middle of the night between Isha and Fajr)
         const ishaDate = new Date(prayerTimes.isha);
@@ -448,8 +494,7 @@ export class PrayerTimeCalculator {
             fajrDate.setDate(fajrDate.getDate() + 1);
         }
         
-        const middleOfNight = new Date((ishaDate.getTime() + fajrDate.getTime()) / 2);
-        additionalTimes.tahajjud = middleOfNight;
+        additionalTimes.tahajjud = new Date((ishaDate.getTime() + fajrDate.getTime()) / 2);
         
         // Calculate Suhoor time (20 minutes before Fajr)
         const suhoorTime = new Date(prayerTimes.fajr);
@@ -457,10 +502,11 @@ export class PrayerTimeCalculator {
         additionalTimes.suhoor = suhoorTime;
         
         // Calculate Ishraq time (20 minutes after sunrise)
-        const sunriseTime = new Date(prayerTimes.sunrise);
-        const ishraqTime = new Date(sunriseTime);
-        ishraqTime.setMinutes(ishraqTime.getMinutes() + 20);
-        additionalTimes.ishraq = ishraqTime;
+        if (prayerTimes.sunrise) {
+            const ishraqTime = new Date(prayerTimes.sunrise);
+            ishraqTime.setMinutes(ishraqTime.getMinutes() + 20);
+            additionalTimes.ishraq = ishraqTime;
+        }
         
         return additionalTimes;
     }
@@ -528,9 +574,11 @@ export class PrayerTimeCalculator {
         }
         
         // If this is the next prayer and all of today's times passed, target tomorrow.
+        // Use calendar-day arithmetic so DST transitions don't shift the countdown.
         let target = prayerTime;
         if (this.nextPrayerTomorrow && prayer === this.nextPrayer) {
-            target = new Date(prayerTime.getTime() + 24 * 60 * 60 * 1000);
+            target = new Date(prayerTime);
+            target.setDate(target.getDate() + 1);
         }
         
         // Calculate time difference

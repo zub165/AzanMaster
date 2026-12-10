@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v7';
+const CACHE_NAME = 'adhan-master-v8';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
@@ -19,7 +19,7 @@ const ASSETS_TO_CACHE = [
   './js/modules/wake-alarm.js',
   './assets/icons/favicon.svg',
   './assets/icons/islamic-pattern.svg',
-  'https://cdn.jsdelivr.net/npm/adhan@4.4.3/dist/adhan.min.js',
+  'https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js',
   'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap'
 ];
 
@@ -116,11 +116,15 @@ self.addEventListener('fetch', event => {
           if (cachedResponse) {
             return cachedResponse;
           }
-          
+
           return fetch(event.request)
             .then(response => {
               event.waitUntil(putInCacheSafely(event.request, response));
               return response;
+            })
+            .catch(error => {
+              console.warn('[Service Worker] Audio fetch failed:', event.request.url, error);
+              return new Response('', { status: 404, statusText: 'Audio unavailable' });
             });
         })
     );

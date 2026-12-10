@@ -17,6 +17,7 @@ export class AdhanPlayer {
         this.fallbackQueue = [];
         this.fallbackBusy = false;
         this.scheduledAdhans = new Map();
+        this.pendingScheduleKey = null;
         this.playLockTtlMs = 90000;
         this.playedSlotTtlMs = 10 * 60 * 1000;
         
@@ -65,15 +66,29 @@ export class AdhanPlayer {
             window.AudioContext = window.AudioContext || window.webkitAudioContext;
             this.audioContext = new AudioContext();
             console.log('AudioContext initialized:', this.audioContext.state);
-            
-            // Resume AudioContext on user interaction (required by browsers)
-            document.addEventListener('click', () => {
-                if (this.audioContext && this.audioContext.state === 'suspended') {
-                    this.audioContext.resume().then(() => {
-                        console.log('AudioContext resumed successfully');
-                    });
+
+            // Resume AudioContext on user interaction (required by browsers).
+            // Keep listening until unlock succeeds so readiness can update.
+            const unlock = () => {
+                if (!this.audioContext || this.audioContext.state !== 'suspended') {
+                    if (this.audioContext && this.audioContext.state === 'running') {
+                        window.dispatchEvent(new CustomEvent('azan-audio-unlocked'));
+                    }
+                    return;
                 }
-            }, { once: true });
+
+                this.audioContext.resume().then(() => {
+                    console.log('AudioContext resumed successfully');
+                    window.dispatchEvent(new CustomEvent('azan-audio-unlocked'));
+                    document.removeEventListener('click', unlock);
+                    document.removeEventListener('touchstart', unlock);
+                }).catch(error => {
+                    console.error('Error resuming AudioContext:', error);
+                });
+            };
+
+            document.addEventListener('click', unlock);
+            document.addEventListener('touchstart', unlock, { passive: true });
         } catch (error) {
             console.error('Error initializing AudioContext:', error);
         }
@@ -86,22 +101,28 @@ export class AdhanPlayer {
      */
     loadQariList() {
         const base = './assets/adhans/';
+        const fajrDefault = base + 'madinah/fajr_adhan.mp3';
         const tracks = [
-            { id: 'mishary', name: 'Mishary Alafasy (Full)', path: base + 'default/mishary_adhan.mp3' },
-            { id: 'makkah_full', name: 'Makkah (Full)', path: base + 'makkah/makkah_adhan.mp3' },
-            { id: 'madinah_full', name: 'Madinah (Full)', path: base + 'default/madina_adhan.mp3' },
-            { id: 'abdulbasit', name: 'Abdul Basit', path: base + 'makkah/abdul_basit_adhan.mp3' },
-            { id: 'madinah_fajr', name: 'Madinah Fajr', path: base + 'madinah/fajr_adhan.mp3' },
-            { id: 'local_fajr', name: 'Local Fajr', path: base + 'Local/default-azanfajr.mp3' },
-            { id: 'local_azan', name: 'Local Azan', path: base + 'Local/azan.mp3' }
+            { id: 'mishary', name: 'Mishary Alafasy (Full)', path: base + 'default/mishary_adhan.mp3', fajrPath: fajrDefault },
+            { id: 'makkah_full', name: 'Makkah (Full)', path: base + 'makkah/makkah_adhan.mp3', fajrPath: fajrDefault },
+            { id: 'madinah_full', name: 'Madinah (Full)', path: base + 'default/madina_adhan.mp3', fajrPath: fajrDefault },
+            { id: 'abdulbasit', name: 'Abdul Basit', path: base + 'makkah/abdul_basit_adhan.mp3', fajrPath: fajrDefault },
+            { id: 'madinah_fajr', name: 'Madinah Fajr', path: base + 'madinah/fajr_adhan.mp3', fajrPath: base + 'madinah/fajr_adhan.mp3' },
+            { id: 'local_fajr', name: 'Local Fajr', path: base + 'Local/default-azanfajr.mp3', fajrPath: base + 'Local/default-azanfajr.mp3' },
+            { id: 'local_azan', name: 'Local Azan', path: base + 'Local/azan.mp3', fajrPath: base + 'Local/default-azanfajr.mp3' }
         ];
 
         for (let n = 1; n <= 21; n++) {
-            tracks.push({ id: `azan${n}`, name: `Azan ${n}`, path: `${base}default/azan${n}.mp3` });
+            tracks.push({
+                id: `azan${n}`,
+                name: `Azan ${n}`,
+                path: `${base}default/azan${n}.mp3`,
+                fajrPath: fajrDefault
+            });
         }
 
         console.log(`Loaded ${tracks.length} local Adhan tracks`);
-        return tracks.map(track => ({ ...track, fajrPath: track.path }));
+        return tracks;
     }
 
     /**
@@ -239,26 +260,25 @@ export class AdhanPlayer {
                 console.log('Using stored Qari ID:', qariId);
             }
             
-            // Find the selected Qari
-            const qari = this.qaris.find(q => q.id === qariId);
-            
+            // Find the selected Qari (keep the object — do not only reassign id)
+            let qari = this.qaris.find(q => q.id === qariId);
+
             if (!qari) {
                 console.error('Qari not found:', qariId);
-                // Try fallback Qari
-                const fallbackQari = this.qaris.find(q => q.id === 'fallback') || this.qaris[0];
-                console.log('Using fallback Qari:', fallbackQari.id);
-                
-                if (!fallbackQari) {
+                qari = this.qaris.find(q => q.id === 'local_azan') || this.qaris[0];
+
+                if (!qari) {
                     alert('No Qari available for playback');
                     return;
                 }
-                
-                qariId = fallbackQari.id;
+
+                console.log('Using fallback Qari:', qari.id);
+                qariId = qari.id;
             }
-            
+
             // Determine which audio file to use (Fajr has a special Adhan)
-            const audioPath = (prayer === 'fajr' || prayer === 'suhoor') 
-                ? qari.fajrPath 
+            const audioPath = (prayer === 'fajr' || prayer === 'suhoor')
+                ? (qari.fajrPath || qari.path)
                 : qari.path;
             
             console.log('Playing Adhan from path:', audioPath);
@@ -305,6 +325,13 @@ export class AdhanPlayer {
                 .then(() => {
                     console.log('Adhan playback started successfully');
                     this.isRetrying = false;
+                    if (this.pendingScheduleKey) {
+                        this.markSlotAsPlayed(this.pendingScheduleKey);
+                        this.pendingScheduleKey = null;
+                    }
+                    if (this.audioContext && this.audioContext.state === 'running') {
+                        window.dispatchEvent(new CustomEvent('azan-audio-unlocked'));
+                    }
                 })
                 .catch(error => {
                     console.error('Error playing Adhan:', error);
@@ -461,8 +488,9 @@ export class AdhanPlayer {
                     return;
                 }
 
-                this.markSlotAsPlayed(scheduleKey);
-                
+                // Mark only after audio actually starts (see startPlayback).
+                this.pendingScheduleKey = scheduleKey;
+
                 // Play the Adhan
                 this.playAdhan(prayer, qariId);
                 

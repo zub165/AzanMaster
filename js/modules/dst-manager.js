@@ -52,6 +52,15 @@ export class DSTManager {
     }
     
     /**
+     * Re-evaluate DST status using the current date/time.
+     * Automatic detection can change while the page stays open, so this must be
+     * called before reading isDSTActive().
+     */
+    refresh() {
+        this.checkDST();
+    }
+
+    /**
      * Detect if DST is currently active
      * @returns {boolean} Whether DST is active
      */

@@ -92,8 +92,13 @@ export class IslamicCalendar {
         const epoch = 1948439.5; // Islamic calendar epoch (July 16, 622 CE)
         
         let year = Math.floor((30 * (jd - epoch) + 10646) / 10631);
-        let month = Math.min(12, Math.ceil((jd - (29 + this.islamicToJulianDay(year, 1, 1))) / 29.5) + 1);
-        let day = (jd - this.islamicToJulianDay(year, month, 1)) + 1;
+        let month = Math.ceil((jd - (29 + this.islamicToJulianDay(year, 1, 1))) / 29.5) + 1;
+        // Guard against algorithm edge rounding producing 0 or 13.
+        month = Math.min(12, Math.max(1, month));
+        let day = Math.floor(jd - this.islamicToJulianDay(year, month, 1)) + 1;
+        // Clamp day into a valid Islamic month range.
+        const daysInMonth = this.getDaysInIslamicMonth(year, month);
+        day = Math.min(daysInMonth, Math.max(1, day));
         
         return { year, month, day };
     }

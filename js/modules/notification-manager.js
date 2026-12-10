@@ -38,8 +38,9 @@ export class NotificationManager {
         // Check current permission
         this.notificationPermission = Notification.permission;
         
-        // Get service worker registration if available
-        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        // Get service worker registration if available. Wait for it even on the
+        // first load when there is no controller yet.
+        if ('serviceWorker' in navigator) {
             try {
                 this.serviceWorkerRegistration = await navigator.serviceWorker.ready;
                 console.log('Service worker ready for notifications');
@@ -90,6 +91,8 @@ export class NotificationManager {
                 // Show welcome notification
                 this.showWelcomeNotification();
             } else {
+                this.notificationsEnabled = false;
+                localStorage.setItem('notificationsEnabled', 'false');
                 // Show banner
                 this.showNotificationBanner();
             }
@@ -104,6 +107,23 @@ export class NotificationManager {
         }
     }
     
+    /**
+     * Enable or disable prayer notifications (persisted).
+     * @param {boolean} enabled - Desired enabled state
+     * @returns {Promise<boolean>} Whether notifications are now enabled
+     */
+    async setEnabled(enabled) {
+        if (!enabled) {
+            this.notificationsEnabled = false;
+            localStorage.setItem('notificationsEnabled', 'false');
+            this.updateNotificationCheckbox();
+            return false;
+        }
+
+        const permission = await this.requestPermission();
+        return permission === 'granted';
+    }
+
     /**
      * Show notification
      * @param {string} title - Notification title
@@ -226,16 +246,30 @@ export class NotificationManager {
      * @param {string} body - Notification body
      */
     showIOSFallbackNotification(title, body) {
-        // Create a temporary banner for iOS
+        // Create a temporary banner for iOS without injecting untrusted HTML.
         const banner = document.createElement('div');
         banner.className = 'ios-notification-banner';
-        banner.innerHTML = `
-            <div class="ios-notification-content">
-                <div class="ios-notification-title">${title}</div>
-                <div class="ios-notification-body">${body}</div>
-            </div>
-            <button class="ios-notification-close">&times;</button>
-        `;
+
+        const content = document.createElement('div');
+        content.className = 'ios-notification-content';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ios-notification-title';
+        titleEl.textContent = title;
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'ios-notification-body';
+        bodyEl.textContent = body;
+
+        content.appendChild(titleEl);
+        content.appendChild(bodyEl);
+
+        const closeButton = document.createElement('button');
+        closeButton.className = 'ios-notification-close';
+        closeButton.textContent = '\u00D7';
+
+        banner.appendChild(content);
+        banner.appendChild(closeButton);
         
         // Style the banner
         Object.assign(banner.style, {
@@ -257,9 +291,10 @@ export class NotificationManager {
         });
         
         // Add close button handler
-        const closeButton = banner.querySelector('.ios-notification-close');
         closeButton.addEventListener('click', () => {
-            document.body.removeChild(banner);
+            if (document.body.contains(banner)) {
+                document.body.removeChild(banner);
+            }
         });
         
         // Auto-remove after 5 seconds
@@ -285,9 +320,15 @@ export class NotificationManager {
             if (this.isIOS) {
                 const label = checkbox.nextElementSibling;
                 if (label && label.classList.contains('toggle-label')) {
+                    if (!label.dataset.defaultText) {
+                        label.dataset.defaultText = label.textContent;
+                    }
                     if (this.notificationPermission === 'denied') {
-                        label.innerHTML = 'Notifications blocked in iOS Settings';
+                        label.textContent = 'Notifications blocked in iOS Settings';
                         label.style.opacity = '0.7';
+                    } else {
+                        label.textContent = label.dataset.defaultText;
+                        label.style.opacity = '';
                     }
                 }
             }

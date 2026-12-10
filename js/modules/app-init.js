@@ -129,19 +129,26 @@ class AppInitializer {
     /**
      * Update prayer times display
      */
-    async updatePrayerTimes() {
+    async updatePrayerTimes({ showLoading = true } = {}) {
         try {
-            // Show loading state
-            document.querySelectorAll('.prayer-card').forEach(card => {
-                card.classList.add('loading');
-                const countdownElement = card.querySelector('.countdown');
-                if (countdownElement) {
-                    countdownElement.textContent = 'Calculating...';
-                }
-            });
+            // Only flash "Calculating..." on first load / explicit refresh —
+            // periodic ticks should update quietly so cards don't flicker.
+            if (showLoading) {
+                document.querySelectorAll('.prayer-card').forEach(card => {
+                    card.classList.add('loading');
+                    const countdownElement = card.querySelector('.countdown');
+                    if (countdownElement) {
+                        countdownElement.textContent = 'Calculating...';
+                    }
+                });
+            }
             
             // Calculate prayer times (now async)
             const prayerTimes = await this.prayerCalculator.calculatePrayerTimes();
+
+            if (!prayerTimes || Object.keys(prayerTimes).length === 0) {
+                throw new Error('Prayer times calculation returned empty result');
+            }
             
             // Remove loading state
             document.querySelectorAll('.prayer-card').forEach(card => {
@@ -174,11 +181,12 @@ class AppInitializer {
 
             this.scheduleObligatoryAdhans(prayerTimes);
             
-            // Update calculation source indicator
+            // Update calculation source indicator from the source actually used.
             const calculationSourceElement = document.getElementById('calculationSource');
             if (calculationSourceElement) {
-                calculationSourceElement.textContent = this.prayerCalculator.useAPI ? 'API' : 'Local';
-                calculationSourceElement.className = this.prayerCalculator.useAPI ? 'source-api' : 'source-local';
+                const source = this.prayerCalculator.lastCalculationSource || 'local';
+                calculationSourceElement.textContent = source === 'api' ? 'API' : 'Local';
+                calculationSourceElement.className = source === 'api' ? 'source-api' : 'source-local';
             }
 
             this.updateReadinessStatus();
@@ -194,12 +202,18 @@ class AppInitializer {
                 }
             });
             
-            // Try to fall back to local calculation if API failed
-            if (this.prayerCalculator.useAPI) {
+            // One-shot local fallback — avoid recursive re-entry loops.
+            if (this.prayerCalculator.useAPI && !this._prayerFallbackAttempted) {
                 console.log('Falling back to local calculation');
+                this._prayerFallbackAttempted = true;
+                const previous = this.prayerCalculator.useAPI;
                 this.prayerCalculator.setUseAPI(false);
-                await this.updatePrayerTimes();
-                this.prayerCalculator.setUseAPI(true); // Reset for next time
+                try {
+                    await this.updatePrayerTimes({ showLoading: false });
+                } finally {
+                    this.prayerCalculator.setUseAPI(previous);
+                    this._prayerFallbackAttempted = false;
+                }
             }
         }
     }
@@ -216,22 +230,23 @@ class AppInitializer {
         obligatory.forEach(name => {
             const value = prayerTimes[name];
             if (!value) return;
+
             const time = new Date(value);
+            if (Number.isNaN(time.getTime())) return;
+
             if (time > now) {
                 this.adhanPlayer.scheduleAdhan(name, time);
+                return;
             }
-        });
 
-        if (this.prayerCalculator.nextPrayerTomorrow &&
-            obligatory.includes(this.prayerCalculator.nextPrayer)) {
-            const name = this.prayerCalculator.nextPrayer;
-            const value = prayerTimes[name];
-            if (value) {
-                const tomorrow = new Date(value);
-                tomorrow.setDate(tomorrow.getDate() + 1);
+            // If today's time already passed, pre-schedule tomorrow's occurrence
+            // so the next Adhan still fires when the page stays open overnight.
+            const tomorrow = new Date(time);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            if (tomorrow > now) {
                 this.adhanPlayer.scheduleAdhan(name, tomorrow);
             }
-        }
+        });
     }
 
     /**
@@ -265,47 +280,77 @@ class AppInitializer {
      * Update Islamic calendar display
      */
     updateIslamicCalendar() {
+        if (!this.islamicCalendar) return;
+
         const islamicDate = this.islamicCalendar.getIslamicDate();
-        
-        document.getElementById('islamic-date-day').textContent = islamicDate.day;
-        document.getElementById('islamic-date-month').textContent = islamicDate.monthName;
-        document.getElementById('islamic-date-year').textContent = islamicDate.year;
-        document.getElementById('islamic-date-gregorian').querySelector('.gregorian-date-text').textContent = 
-            this.islamicCalendar.getGregorianDateString();
-            
+
+        const dayEl = document.getElementById('islamic-date-day');
+        const monthEl = document.getElementById('islamic-date-month');
+        const yearEl = document.getElementById('islamic-date-year');
+        const gregorianEl = document.getElementById('islamic-date-gregorian');
+        const gregorianText = gregorianEl ? gregorianEl.querySelector('.gregorian-date-text') : null;
+
+        if (dayEl) dayEl.textContent = islamicDate.day;
+        if (monthEl) monthEl.textContent = islamicDate.monthName;
+        if (yearEl) yearEl.textContent = islamicDate.year;
+        if (gregorianText) {
+            gregorianText.textContent = this.islamicCalendar.getGregorianDateString();
+        }
+
         // Update moon phase
         const moonPhase = this.islamicCalendar.getMoonPhase();
         const moonPhaseElement = document.getElementById('moon-phase');
-        moonPhaseElement.querySelector('.moon-phase-icon').textContent = moonPhase.icon;
-        moonPhaseElement.querySelector('.moon-phase-name').textContent = moonPhase.name;
+        if (moonPhaseElement) {
+            const iconEl = moonPhaseElement.querySelector('.moon-phase-icon');
+            const nameEl = moonPhaseElement.querySelector('.moon-phase-name');
+            if (iconEl) iconEl.textContent = moonPhase.icon;
+            if (nameEl) nameEl.textContent = moonPhase.name;
+        }
     }
     
     /**
      * Update Qibla compass display
      */
     updateQiblaCompass() {
+        if (!this.qiblaCompass || !this.locationManager) return;
+
         const { latitude, longitude } = this.locationManager.getCurrentLocation();
+        if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+
         this.qiblaCompass.updateCoordinates({ latitude, longitude });
 
         const qiblaDirection = this.qiblaCompass.calculateQiblaDirection();
         const compassArrow = document.querySelector('.compass-arrow');
         const compassInfo = document.querySelector('.compass-info');
-        
-        compassArrow.style.transform = `translate(-50%, -100%) rotate(${qiblaDirection}deg)`;
-        compassInfo.textContent = `Qibla Direction: ${Math.round(qiblaDirection)}° from North`;
+
+        if (compassArrow) {
+            compassArrow.style.transform = `translate(-50%, -100%) rotate(${qiblaDirection}deg)`;
+        }
+        if (compassInfo) {
+            compassInfo.textContent = `Qibla Direction: ${Math.round(qiblaDirection)}° from North`;
+        }
     }
     
     /**
      * Update DST status display
      */
     updateDSTStatus() {
-        const dstStatus = document.getElementById('dstStatus');
+        if (!this.dstManager) return;
+
+        if (typeof this.dstManager.refresh === 'function') {
+            this.dstManager.refresh();
+        }
         const isDSTActive = this.dstManager.isDSTActive();
-        
-        dstStatus.textContent = this.dstManager.getDSTStatusText();
-            
+
+        const dstStatus = document.getElementById('dstStatus');
+        if (dstStatus) {
+            dstStatus.textContent = this.dstManager.getDSTStatusText();
+        }
+
         // Update prayer times if DST status changed
-        this.prayerCalculator.setDST(isDSTActive);
+        if (this.prayerCalculator) {
+            this.prayerCalculator.setDST(isDSTActive);
+        }
     }
     
     /**
@@ -314,11 +359,18 @@ class AppInitializer {
     updateLocationDisplay() {
         const locationInfo = document.getElementById('location-info');
         const locationCoords = document.getElementById('location-coords');
-        
+
+        if (!this.locationManager) return;
+
         const { latitude, longitude, locationName } = this.locationManager.getCurrentLocation();
-        
-        locationInfo.classList.remove('loading');
-        locationCoords.textContent = locationName || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+
+        if (locationInfo) locationInfo.classList.remove('loading');
+        if (locationCoords) {
+            locationCoords.textContent = locationName ||
+                (typeof latitude === 'number' && typeof longitude === 'number'
+                    ? `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
+                    : 'Location unavailable');
+        }
     }
     
     /**
@@ -326,11 +378,14 @@ class AppInitializer {
      */
     setupEventListeners() {
         // Calculation method change
-        document.getElementById('calculationMethod').addEventListener('change', (e) => {
-            this.prayerCalculator.setCalculationMethod(e.target.value);
-            localStorage.setItem('calculationMethod', e.target.value);
-            this.updatePrayerTimes();
-        });
+        const methodSelect = document.getElementById('calculationMethod');
+        if (methodSelect) {
+            methodSelect.addEventListener('change', (e) => {
+                this.prayerCalculator.setCalculationMethod(e.target.value);
+                localStorage.setItem('calculationMethod', e.target.value);
+                this.updatePrayerTimes();
+            });
+        }
         
         // Madhab selection
         document.querySelectorAll('input[name="madhab"]').forEach(input => {
@@ -351,36 +406,51 @@ class AppInitializer {
         });
         
         // API calculation toggle
-        document.getElementById('useAPI').addEventListener('change', (e) => {
-            this.prayerCalculator.setUseAPI(e.target.checked);
-            localStorage.setItem('useAPI', String(e.target.checked));
-            this.prayerCalculator.clearCache(); // Clear cache when switching
-            this.updatePrayerTimes();
-        });
+        const apiToggle = document.getElementById('useAPI');
+        if (apiToggle) {
+            apiToggle.addEventListener('change', (e) => {
+                this.prayerCalculator.setUseAPI(e.target.checked);
+                localStorage.setItem('useAPI', String(e.target.checked));
+                this.prayerCalculator.clearCache(); // Clear cache when switching
+                this.updatePrayerTimes();
+            });
+        }
         
         // Prayer notifications
-        document.getElementById('prayerNotifications').addEventListener('change', (e) => {
-            if (e.target.checked) {
-                this.notificationManager.requestPermission();
-            }
-            this.updateReadinessStatus();
-        });
+        const notificationsToggle = document.getElementById('prayerNotifications');
+        if (notificationsToggle) {
+            notificationsToggle.addEventListener('change', async (e) => {
+                if (e.target.checked) {
+                    await this.notificationManager.requestPermission();
+                } else {
+                    this.notificationManager.setEnabled(false);
+                }
+                this.updateReadinessStatus();
+            });
+        }
         
         // Refresh location
-        document.getElementById('refresh-location').addEventListener('click', async () => {
-            document.getElementById('location-info').classList.add('loading');
-            const coordinates = await this.locationManager.refreshLocation();
-            this.prayerCalculator.setCoordinates(coordinates);
-            this.updateLocationDisplay();
-            this.updatePrayerTimes();
-            this.updateQiblaCompass();
-            this.updateReadinessStatus();
-        });
+        const refreshLocationButton = document.getElementById('refresh-location');
+        if (refreshLocationButton) {
+            refreshLocationButton.addEventListener('click', async () => {
+                const info = document.getElementById('location-info');
+                if (info) info.classList.add('loading');
+                const coordinates = await this.locationManager.refreshLocation();
+                this.prayerCalculator.setCoordinates(coordinates);
+                this.updateLocationDisplay();
+                this.updatePrayerTimes();
+                this.updateQiblaCompass();
+                this.updateReadinessStatus();
+            });
+        }
         
         // Theme toggle
-        document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-            this.themeManager.toggleTheme();
-        });
+        const themeToggleButton = document.getElementById('theme-toggle-btn');
+        if (themeToggleButton) {
+            themeToggleButton.addEventListener('click', () => {
+                this.themeManager.toggleTheme();
+            });
+        }
 
         // Settings quick-jump
         const settingsButton = document.getElementById('settings-btn');
@@ -390,13 +460,16 @@ class AppInitializer {
                 this.scrollToSettingsSection();
             });
         }
+
+        // Refresh readiness as soon as audio is unlocked by the first interaction.
+        window.addEventListener('azan-audio-unlocked', () => this.updateReadinessStatus());
         
         // Adhan play buttons
         document.querySelectorAll('.play-adhan').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const prayer = e.target.getAttribute('data-prayer');
+            btn.addEventListener('click', () => {
+                const prayer = btn.getAttribute('data-prayer');
                 const qariSelect = document.getElementById(`${prayer}QariSelect`);
-                const qari = qariSelect.value;
+                const qari = qariSelect ? qariSelect.value : this.adhanPlayer.getDefaultQariId();
                 
                 this.adhanPlayer.playAdhan(prayer, qari);
             });
@@ -447,6 +520,7 @@ class AppInitializer {
         this.adhanPlayer.stopAdhan();
         this.adhanPlayer.cancelScheduledAdhan(prayer);
         localStorage.removeItem('lastAdhanPlaybackLock');
+        localStorage.removeItem('lastPlayedAdhanSlot');
 
         // Intentionally schedule the same trigger more than once.
         this.adhanPlayer.scheduleAdhan(prayer, new Date(triggerTime.getTime()));
@@ -460,8 +534,8 @@ class AppInitializer {
      * Start all periodic updates
      */
     startPeriodicUpdates() {
-        // Update prayer times every minute
-        setInterval(() => this.updatePrayerTimes(), this.intervals.prayerTimes);
+        // Update prayer times every minute (quiet refresh — no "Calculating..." flash)
+        setInterval(() => this.updatePrayerTimes({ showLoading: false }), this.intervals.prayerTimes);
         setInterval(() => this.updateReadinessStatus(), 15000);
         
         // Update Islamic calendar and moon phase every hour

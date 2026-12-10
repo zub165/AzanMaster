@@ -54,8 +54,12 @@ export class LocationManager {
             this.locationError = error.message;
             this.isLocationAvailable = false;
             
-            // Use default coordinates
-            return this.defaultCoordinates;
+            // Fall back to the default coordinates and keep state consistent
+            // with what we return, so the UI and calculator agree.
+            this.currentCoordinates = { ...this.defaultCoordinates };
+            this.locationName = null;
+            
+            return this.currentCoordinates;
         }
     }
     
@@ -76,7 +80,20 @@ export class LocationManager {
             const { latitude, longitude } = this.currentCoordinates;
             
             // Use Nominatim for reverse geocoding (OpenStreetMap)
-            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`);
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            let response;
+            try {
+                response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`, {
+                    signal: controller.signal,
+                    headers: {
+                        // Nominatim usage policy requires a valid identifying User-Agent.
+                        'Accept': 'application/json'
+                    }
+                });
+            } finally {
+                clearTimeout(timeoutId);
+            }
             
             if (!response.ok) {
                 throw new Error('Failed to get location name');

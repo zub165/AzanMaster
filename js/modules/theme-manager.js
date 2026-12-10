@@ -255,32 +255,22 @@ export class ThemeManager {
         // Check if it's Ramadan
         const islamicDate = this.islamicCalendar.getIslamicDate();
         const isRamadan = islamicDate.month === 9;
-        
-        // Apply Ramadan theme if it's Ramadan and theme is not already Ramadan
-        if (isRamadan && theme !== 'ramadan') {
-            document.body.classList.add('ramadan-month');
-            
-            // Add Ramadan decorations
+
+        document.body.classList.toggle('ramadan-month', isRamadan);
+
+        // Rebuild the decoration set from scratch, then add only what applies.
+        // Adding Ramadan decorations no longer wipes the theme decorations (and
+        // vice versa), so combined states render correctly.
+        this.removeAllDecorations();
+
+        if (isRamadan || theme === 'ramadan') {
             this.addRamadanDecorations();
-        } else {
-            document.body.classList.remove('ramadan-month');
-            
-            // Remove Ramadan decorations if not Ramadan theme
-            if (theme !== 'ramadan') {
-                this.removeRamadanDecorations();
-            }
         }
-        
-        // Add decorations for specific themes
-        if (theme === 'ramadan') {
-            this.addRamadanDecorations();
-        } else if (theme === 'night' || theme === 'twilight') {
+
+        if (theme === 'night' || theme === 'twilight') {
             this.addNightDecorations();
         } else if (theme === 'desert') {
             this.addDesertDecorations();
-        } else {
-            // Remove all decorations
-            this.removeAllDecorations();
         }
     }
     
@@ -288,9 +278,6 @@ export class ThemeManager {
      * Add Ramadan decorations
      */
     addRamadanDecorations() {
-        // Remove any existing decorations
-        this.removeAllDecorations();
-        
         // Check if decorations already exist
         if (document.querySelector('.ramadan-decoration')) {
             return;
@@ -332,9 +319,6 @@ export class ThemeManager {
      * Add night decorations
      */
     addNightDecorations() {
-        // Remove any existing decorations
-        this.removeAllDecorations();
-        
         // Check if decorations already exist
         if (document.querySelector('.night-decoration')) {
             return;
@@ -368,9 +352,6 @@ export class ThemeManager {
      * Add desert decorations
      */
     addDesertDecorations() {
-        // Remove any existing decorations
-        this.removeAllDecorations();
-        
         // Check if decorations already exist
         if (document.querySelector('.desert-decoration')) {
             return;
