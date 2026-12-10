@@ -8,10 +8,10 @@
     "fajr": "adhan-fajr.mp3"
   },
   "prayers": [
-    { "name": "fajr", "label": "Fajr", "time": "05:12", "enabled": true, "useFajrAudio": true },
-    { "name": "dhuhr", "label": "Dhuhr", "time": "12:34", "enabled": true, "useFajrAudio": false },
-    { "name": "asr", "label": "Asr", "time": "15:45", "enabled": true, "useFajrAudio": false },
-    { "name": "maghrib", "label": "Maghrib", "time": "18:20", "enabled": true, "useFajrAudio": false },
-    { "name": "isha", "label": "Isha", "time": "19:45", "enabled": true, "useFajrAudio": false }
+    { "name": "fajr", "label": "Fajr", "time": "05:12", "enabled": true, "wake": true, "useFajrAudio": true },
+    { "name": "dhuhr", "label": "Dhuhr", "time": "12:34", "enabled": true, "wake": true, "useFajrAudio": false },
+    { "name": "asr", "label": "Asr", "time": "15:45", "enabled": true, "wake": true, "useFajrAudio": false },
+    { "name": "maghrib", "label": "Maghrib", "time": "18:20", "enabled": true, "wake": true, "useFajrAudio": false },
+    { "name": "isha", "label": "Isha", "time": "19:45", "enabled": true, "wake": true, "useFajrAudio": false }
   ]
 }

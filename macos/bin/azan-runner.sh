@@ -49,7 +49,7 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
     [ "$enabled" = "1" ] || continue
     [ -n "$time" ] || continue
 
-    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M" "$pdate $time" +%s 2>/dev/null)"
+    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M:%S" "$pdate $time:00" +%s 2>/dev/null)"
     [ -n "$prayer_epoch" ] || continue
 
     diff=$(( prayer_epoch - NOW ))
@@ -60,7 +60,10 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
         continue
     fi
 
-    marker="$STATE_DIR/played-$TODAY-$name"
+    # Key the played marker by time, not name, so two config entries at the same
+    # minute (e.g. Fajr + a Wake-Up Alarm set to Fajr) only play one Adhan.
+    slot_time="$(printf '%s' "$time" | /usr/bin/tr ':' '-')"
+    marker="$STATE_DIR/played-$TODAY-$slot_time"
     if [ -f "$marker" ]; then
         continue
     fi

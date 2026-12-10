@@ -475,7 +475,14 @@ export class MacScheduler {
         try {
             const rawAlarm = localStorage.getItem('wakeAlarmConfig');
             const alarm = rawAlarm ? JSON.parse(rawAlarm) : null;
-            if (alarm && alarm.enabled && alarm.time) {
+            // Skip the alarm if a prayer that already schedules a wake is set to
+            // the same time (prevents two Adhans/wakes at, say, Fajr).
+            const alarmDuplicatesPrayer = alarm && prayers.some(prayer =>
+                prayer.enabled !== false &&
+                prayer.wake !== false &&
+                prayer.time === alarm.time
+            );
+            if (alarm && alarm.enabled && alarm.time && !alarmDuplicatesPrayer) {
                 const audio = this.resolveAudioPath(alarm.qariId);
                 prayers.push({
                     name: 'wakealarm',

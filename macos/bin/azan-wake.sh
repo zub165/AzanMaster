@@ -108,6 +108,13 @@ if [ "$gdays" -gt 14 ]; then gdays=14; fi
 
 clear_events
 
+# Track wake timestamps we've already scheduled this run so two config entries
+# at the same time (for example Fajr plus a Wake-Up Alarm set to Fajr) only
+# create a single pmset event.
+SEEN_FILE="$STATE_DIR/scheduled_seen.tmp"
+: > "$SEEN_FILE"
+trap 'rm -f "$SEEN_FILE"' EXIT
+
 NOW="$(date +%s)"
 SCHEDULED=0
 
@@ -118,7 +125,7 @@ while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
     [ -n "$pdate" ] || continue
     [ -n "$time" ] || continue
 
-    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M" "$pdate $time" +%s 2>/dev/null)"
+    prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M:%S" "$pdate $time:00" +%s 2>/dev/null)"
     [ -n "$prayer_epoch" ] || continue
 
     wake_epoch=$((prayer_epoch - WAKE_LEAD_SECONDS))
@@ -127,6 +134,12 @@ while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
     fi
 
     entry="$(date -r "$wake_epoch" "+%m/%d/%y %H:%M:%S")"
+
+    if /usr/bin/grep -Fxq "$entry" "$SEEN_FILE" 2>/dev/null; then
+        log "skipping duplicate wake at $entry ($name)"
+        continue
+    fi
+    printf '%s\n' "$entry" >> "$SEEN_FILE"
 
     if /usr/bin/pmset schedule wakeorpoweron "$entry" "AdhanMaster" >/dev/null 2>&1; then
         echo "$entry" >> "$STATE_FILE"
