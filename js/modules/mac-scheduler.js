@@ -371,23 +371,22 @@ export class MacScheduler {
             'chmod +x *.sh bin/*.sh',
             './install.sh',
             '',
-            '# 3. Save azan.conf.json to your Desktop (Downloads may be blocked in Terminal),',
-            '#    then apply it:',
-            './apply-config.sh "$HOME/Desktop/azan.conf.json"'
+            '# 3. Save azan.conf.json to your Desktop, then apply it:',
+            'cd ~/Desktop/Applications/AzanMaster/macos && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
         ].join('\n');
     }
 
     buildVerifyCommands() {
         return [
             '# Show scheduled wake events (should list wakeorpoweron ... by \'AdhanMaster\')',
-            'sudo pmset -g sched',
+            'pmset -g sched | grep AdhanMaster',
             '',
             '# Show recent playback log lines',
             'tail -n 20 "$HOME/Library/Application Support/AzanMaster/logs/runner.log"',
             '',
-            '# If a wake time appears twice, clear AdhanMaster events and reapply:',
-            'cd "$HOME/Desktop/Applications/AzanMaster/macos"',
-            'sudo ./bin/azan-wake.sh --clear && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
+            '# If a wake time appears twice or custom time is missing, reapply config:',
+            'cd ~/Desktop/Applications/AzanMaster/macos && ./apply-config.sh "$HOME/Desktop/azan.conf.json"',
+            'pmset -g sched | grep AdhanMaster'
         ].join('\n');
     }
 
@@ -444,6 +443,7 @@ export class MacScheduler {
         });
 
         this.saveConfig();
+        this.scheduleAutomaticWrite();
         this.setStatus('Filled times from today’s calculated prayer times.');
     }
 
