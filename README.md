@@ -69,6 +69,8 @@ Adhan Master is designed to work seamlessly across all platforms:
 - Chrome and other Chromium-based browsers
 - Home screen installation
 - Notification support
+- The browser alarm only runs while the app page remains active; Android may suspend it in the background
+- A browser/PWA cannot wake a sleeping computer. The native wake helper in this repository is macOS-only
 
 ## Installation
 

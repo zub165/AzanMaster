@@ -180,6 +180,7 @@ class AppInitializer {
             });
 
             this.scheduleObligatoryAdhans(prayerTimes);
+            window.dispatchEvent(new CustomEvent('azan-config-changed'));
             
             // Update calculation source indicator from the source actually used.
             const calculationSourceElement = document.getElementById('calculationSource');
@@ -651,4 +652,4 @@ class AppInitializer {
 document.addEventListener('DOMContentLoaded', () => {
     const app = new AppInitializer();
     app.initialize();
-}); 
+});

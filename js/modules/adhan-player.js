@@ -219,6 +219,7 @@ export class AdhanPlayer {
                         const map = this.loadQariMap();
                         map[prayerName] = select.value;
                         this.saveQariMap(map);
+                        window.dispatchEvent(new CustomEvent('azan-config-changed'));
                         console.log(`Qari for ${prayerName} changed to:`, select.value);
                     });
                 }
@@ -631,4 +632,4 @@ export class AdhanPlayer {
             setTimeout(() => notification.close(), 10000);
         }
     }
-} 
+}

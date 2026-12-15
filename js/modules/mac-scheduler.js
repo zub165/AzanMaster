@@ -1,4 +1,7 @@
 const STORAGE_KEY = 'macAzanConfig';
+const FILE_HANDLE_DB = 'azan-master-native-config';
+const FILE_HANDLE_STORE = 'handles';
+const FILE_HANDLE_KEY = 'schedule-config';
 
 const PRAYERS = [
     { name: 'fajr', label: 'Fajr', time: '05:12', useFajrAudio: true, wake: true },
@@ -15,10 +18,15 @@ export class MacScheduler {
         this.container = document.getElementById('macScheduler');
         this.inputs = { prayers: {} };
         this.statusEl = null;
+        this.fileHandle = null;
+        this.writeTimer = null;
+        this.autoSyncReady = false;
         this.config = this.loadConfig();
 
         if (this.container) {
             this.render();
+            this.restoreAutomaticSync();
+            window.addEventListener('azan-config-changed', () => this.scheduleAutomaticWrite());
         }
     }
 
@@ -304,7 +312,14 @@ export class MacScheduler {
         downloadBtn.textContent = 'Download azan.conf.json';
         downloadBtn.addEventListener('click', () => this.downloadConfig());
 
+        const connectBtn = document.createElement('button');
+        connectBtn.type = 'button';
+        connectBtn.className = 'mac-btn mac-btn-secondary';
+        connectBtn.textContent = 'Connect automatic schedule';
+        connectBtn.addEventListener('click', () => this.connectAutomaticSync());
+
         actions.appendChild(useBtn);
+        actions.appendChild(connectBtn);
         actions.appendChild(downloadBtn);
         this.container.appendChild(actions);
     }
@@ -312,7 +327,7 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Prayer times are recalculated daily from your location. Download and apply a fresh config after changing your location, calculation method, volume, Adhan, prayer wake choices, or Wake-Up Alarm settings. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
+        note.textContent = 'Install the native helper once, then in Chrome connect the automatic schedule to the installed azan.conf.json file. After the one-time file permission, alarm, prayer, location, calculation method, volume, and Adhan changes update the schedule automatically. Keep this app open in Chrome while changing settings. Download and apply a config manually if automatic file access is unavailable.';
 
         this.container.appendChild(note);
 
@@ -409,6 +424,7 @@ export class MacScheduler {
     syncAndSave() {
         this.syncFromInputs();
         this.saveConfig();
+        this.scheduleAutomaticWrite();
     }
 
     fillFromCalculated() {
@@ -452,9 +468,7 @@ export class MacScheduler {
         return found ? result : null;
     }
 
-    downloadConfig() {
-        this.syncAndSave();
-
+    buildConfigPayload() {
         const prayers = this.config.prayers.map(prayer => {
             // Use the Adhan selected on this prayer's card, if any.
             const select = document.getElementById(`${prayer.name}QariSelect`);
@@ -518,6 +532,12 @@ export class MacScheduler {
             payload.madhab = calculator.madhab || 'Shafi';
         }
 
+        return payload;
+    }
+
+    downloadConfig() {
+        this.syncAndSave();
+        const payload = this.buildConfigPayload();
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -528,7 +548,119 @@ export class MacScheduler {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        this.setStatus('Downloaded azan.conf.json. Save it to your Desktop if Downloads is blocked, then run apply-config.sh. Times are recalculated each day from your location after that.');
+        this.setStatus('Downloaded azan.conf.json. Apply it once with the Mac helper, or connect the automatic schedule to update it from Chrome.');
+    }
+
+    openHandleDatabase() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(FILE_HANDLE_DB, 1);
+            request.onupgradeneeded = () => request.result.createObjectStore(FILE_HANDLE_STORE);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    async saveFileHandle(handle) {
+        const db = await this.openHandleDatabase();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(FILE_HANDLE_STORE, 'readwrite');
+            transaction.objectStore(FILE_HANDLE_STORE).put(handle, FILE_HANDLE_KEY);
+            transaction.oncomplete = () => { db.close(); resolve(); };
+            transaction.onerror = () => { db.close(); reject(transaction.error); };
+        });
+    }
+
+    async loadFileHandle() {
+        const db = await this.openHandleDatabase();
+        return new Promise((resolve, reject) => {
+            const request = db.transaction(FILE_HANDLE_STORE).objectStore(FILE_HANDLE_STORE).get(FILE_HANDLE_KEY);
+            request.onsuccess = () => { const handle = request.result || null; db.close(); resolve(handle); };
+            request.onerror = () => { db.close(); reject(request.error); };
+        });
+    }
+
+    async restoreAutomaticSync() {
+        if (!('showOpenFilePicker' in window)) return;
+        try {
+            this.fileHandle = await this.loadFileHandle();
+            if (!this.fileHandle) return;
+            const permission = await this.fileHandle.queryPermission({ mode: 'readwrite' });
+            this.autoSyncReady = permission === 'granted';
+            if (this.autoSyncReady) {
+                await this.writeAutomaticConfig();
+            } else {
+                this.setStatus('Automatic schedule is saved. Click “Connect automatic schedule” to restore Chrome file permission.');
+            }
+        } catch (error) {
+            console.warn('Unable to restore automatic schedule connection:', error);
+        }
+    }
+
+    async connectAutomaticSync() {
+        if (!window.isSecureContext || !('showOpenFilePicker' in window)) {
+            this.setStatus('Automatic file updates need Chrome on a secure page. Open the app from its HTTPS site, then try again.');
+            return;
+        }
+
+        try {
+            let handle = this.fileHandle;
+            if (!handle) {
+                [handle] = await window.showOpenFilePicker({
+                    multiple: false,
+                    types: [{ description: 'Adhan Master schedule', accept: { 'application/json': ['.json'] } }]
+                });
+            }
+            if (handle.name !== 'azan.conf.json') {
+                this.setStatus('Choose azan.conf.json in Library/Application Support/AzanMaster. In the file picker, press Command+Shift+G and enter ~/Library/Application Support/AzanMaster.');
+                return;
+            }
+            const permission = await handle.requestPermission({ mode: 'readwrite' });
+            if (permission !== 'granted') {
+                this.setStatus('Chrome did not grant permission to update the schedule file.');
+                return;
+            }
+            this.fileHandle = handle;
+            await this.saveFileHandle(handle);
+            await this.writeAutomaticConfig();
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Unable to connect automatic schedule:', error);
+                this.setStatus('Could not connect the schedule file. Try selecting azan.conf.json again.');
+            }
+        }
+    }
+
+    scheduleAutomaticWrite() {
+        if (!this.fileHandle || !this.autoSyncReady) return;
+        clearTimeout(this.writeTimer);
+        this.writeTimer = setTimeout(() => this.writeAutomaticConfig(), 600);
+    }
+
+    async writeAutomaticConfig() {
+        if (!this.fileHandle) return;
+        try {
+            const permission = await this.fileHandle.queryPermission({ mode: 'readwrite' });
+            if (permission !== 'granted') {
+                this.autoSyncReady = false;
+                this.setStatus('Chrome needs permission again. Click “Connect automatic schedule” to resume automatic updates.');
+                return;
+            }
+            const configText = JSON.stringify(this.buildConfigPayload(), null, 2);
+            const currentFile = await this.fileHandle.getFile();
+            if (await currentFile.text() === configText) {
+                this.autoSyncReady = true;
+                this.setStatus(`Automatic schedule connected to ${this.fileHandle.name}. Changes save automatically.`);
+                return;
+            }
+            const writable = await this.fileHandle.createWritable();
+            await writable.write(configText);
+            await writable.close();
+            this.autoSyncReady = true;
+            this.setStatus('Schedule updated automatically. The Mac helper will refresh the wake times on its next check.');
+        } catch (error) {
+            console.error('Unable to update automatic schedule:', error);
+            this.setStatus('Automatic schedule update failed. Reconnect the file or use Download azan.conf.json.');
+        }
     }
 
     setStatus(message) {

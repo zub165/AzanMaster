@@ -52,6 +52,7 @@ export class WakeAlarm {
     saveConfig() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config));
+            window.dispatchEvent(new CustomEvent('azan-config-changed'));
         } catch (error) {
             console.warn('Unable to save wake alarm config:', error);
         }

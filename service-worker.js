@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v9';
+const CACHE_NAME = 'adhan-master-v11';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
@@ -19,6 +19,7 @@ const ASSETS_TO_CACHE = [
   './js/modules/wake-alarm.js',
   './assets/icons/favicon.svg',
   './assets/icons/islamic-pattern.svg',
+  './assets/js/adhan.umd.min.js',
   'https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js',
   'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap'
 ];
@@ -234,4 +235,4 @@ self.addEventListener('notificationclick', event => {
         })
     );
   }
-}); 
+});

@@ -291,9 +291,11 @@
                     <div id="wakeAlarmStatus" class="setting-description">Wake-up alarm is off.</div>
                     <div class="setting-description">
                         Plays the selected Adhan while this page or installed app is open.
-                        To wake a sleeping Mac, keep it enabled, then use "Download azan.conf.json"
-                        in the Mac section below and run apply-config.sh. If Terminal cannot read
-                        ~/Downloads, save the file to your Desktop instead.
+                        To wake a sleeping Mac, install the Mac helper, then connect the automatic
+                        schedule once from Chrome's Mac section. After you grant file access, changes
+                        to the alarm and wake settings update the Mac schedule automatically.
+                        Android browsers cannot wake a sleeping computer, and Android may suspend
+                        page alarms when the app is closed.
                     </div>
                 </div>
 
@@ -326,7 +328,8 @@
                     The helper uses macOS scheduled wake (pmset) to wake a sleeping Mac and play the Adhan.
                     A web page on its own cannot wake a sleeping Mac.
                     Tick the <strong>Wake</strong> box on each prayer you want the Mac to wake for; only
-                    ticked prayers add a scheduled wake event.
+                    ticked prayers add a scheduled wake event. An enabled Wake-Up Alarm is included too.
+                    In Chrome, connect the automatic schedule once to keep Mac settings in sync.
                 </div>
                 <div id="macScheduler"></div>
             </div>
@@ -344,8 +347,8 @@
     <!-- Theme Switcher -->
     <!-- Removed in favor of the theme modal -->
 
-    <!-- Official Adhan.js UMD bundle (browser global: adhan) -->
-    <script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js"></script>
+    <!-- Official Adhan.js UMD bundle (browser global: adhan). Local copy works offline. -->
+    <script src="./assets/js/adhan.umd.min.js" onerror="(function(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js';document.head.appendChild(s);}())"></script>
     <script type="module" src="./js/modules/app-init.js"></script>
     
     <!-- Service Worker Registration -->
