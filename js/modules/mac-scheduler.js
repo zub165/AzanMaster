@@ -312,7 +312,7 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Prayer times are recalculated for every day from your location, so you only re-apply the config when your location, calculation method, volume, or Adhan changes. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
+        note.textContent = 'One-time setup: install the native helper so the Mac can wake and play while asleep. Prayer times are recalculated daily from your location. Download and apply a fresh config after changing your location, calculation method, volume, Adhan, prayer wake choices, or Wake-Up Alarm settings. Each prayer uses the Adhan selected on its prayer card above. If Terminal cannot read ~/Downloads (Operation not permitted), save azan.conf.json to your Desktop and apply that path instead.';
 
         this.container.appendChild(note);
 
@@ -471,20 +471,15 @@ export class MacScheduler {
             };
         });
 
-        // Include the wake-up alarm (if enabled) so the native helper wakes and plays for it too.
+        // Put the custom wake-up alarm first. The native runner de-duplicates
+        // entries at the same minute, so this lets the alarm's selected Adhan
+        // take priority when its time matches a prayer.
         try {
             const rawAlarm = localStorage.getItem('wakeAlarmConfig');
             const alarm = rawAlarm ? JSON.parse(rawAlarm) : null;
-            // Skip the alarm if a prayer that already schedules a wake is set to
-            // the same time (prevents two Adhans/wakes at, say, Fajr).
-            const alarmDuplicatesPrayer = alarm && prayers.some(prayer =>
-                prayer.enabled !== false &&
-                prayer.wake !== false &&
-                prayer.time === alarm.time
-            );
-            if (alarm && alarm.enabled && alarm.time && !alarmDuplicatesPrayer) {
+            if (alarm && alarm.enabled && alarm.time) {
                 const audio = this.resolveAudioPath(alarm.qariId);
-                prayers.push({
+                prayers.unshift({
                     name: 'wakealarm',
                     label: 'Wake-Up Alarm',
                     time: alarm.time,
