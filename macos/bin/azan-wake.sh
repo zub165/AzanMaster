@@ -93,13 +93,6 @@ fi
 GLOBAL_LINE="$(printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '1p')"
 IFS=$'\t' read -r tag genabled gvol gwake gdays gdef gfajr <<< "$GLOBAL_LINE"
 
-if [ "${gwake:-0}" != "1" ]; then
-    clear_events
-    : > "$SCHED_STATE"
-    log "wake scheduling disabled by config; cleared existing events"
-    exit 0
-fi
-
 case "$gdays" in
     ''|*[!0-9]*) gdays=7 ;;
 esac
@@ -121,7 +114,12 @@ SCHEDULED=0
 while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
     [ "$ptag" = "PRAYER" ] || continue
     [ "$enabled" = "1" ] || continue
-    [ "$pwake" = "1" ] || continue
+    # The custom wake-up alarm must wake the Mac even when prayer wake
+    # scheduling is disabled globally or for individual prayers.
+    if [ "$name" != "wakealarm" ]; then
+        [ "${gwake:-0}" = "1" ] || continue
+        [ "$pwake" = "1" ] || continue
+    fi
     [ -n "$pdate" ] || continue
     [ -n "$time" ] || continue
 
