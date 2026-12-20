@@ -2,17 +2,28 @@
 
 set -euo pipefail
 
-if [ "$#" -lt 1 ]; then
-    echo "Usage: $0 /path/to/azan.conf.json" >&2
-    exit 1
+if [ "$#" -ge 1 ]; then
+    SRC="$1"
+else
+    # No path given: use the newest downloaded config. Browsers name repeat
+    # downloads "azan.conf (1).json", so match those too.
+    SRC="$(/bin/ls -t "$HOME/Downloads"/azan.conf*.json "$HOME/Desktop"/azan.conf*.json 2>/dev/null | /usr/bin/head -n 1 || true)"
+    if [ -z "$SRC" ]; then
+        echo "No azan.conf.json found in ~/Downloads or ~/Desktop." >&2
+        echo "Press \"Download azan.conf.json\" in the app first, or pass the path:" >&2
+        echo "  $0 /path/to/azan.conf.json" >&2
+        exit 1
+    fi
+    echo "Using: $SRC"
 fi
 
-SRC="$1"
 if [ ! -f "$SRC" ]; then
     echo "Config file not found: $SRC" >&2
-    echo "If the file is in ~/Downloads, macOS may block Terminal from reading it." >&2
-    echo "Save azan.conf.json to ~/Desktop instead, then run:" >&2
-    echo "  $0 ~/Desktop/azan.conf.json" >&2
+    exit 1
+fi
+if [ ! -r "$SRC" ]; then
+    echo "Terminal is not allowed to read: $SRC" >&2
+    echo "Allow it in System Settings → Privacy & Security → Files and Folders (Terminal → Downloads), or move the file to ~/Desktop." >&2
     exit 1
 fi
 

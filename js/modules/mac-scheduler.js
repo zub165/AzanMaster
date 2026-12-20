@@ -587,31 +587,39 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'Already installed? You only need “Connect automatic schedule” (or Download + apply). No sudo is needed for changes. The commands below are for first-time setup and troubleshooting.';
+        note.textContent = 'Send your changes to the Mac with “Connect automatic schedule” (automatic), or “Download azan.conf.json” and then run the Apply command below in Terminal. No sudo is needed.';
 
         this.container.appendChild(note);
 
-        // One-time setup / troubleshooting stays collapsed so daily use is uncluttered.
-        const details = document.createElement('details');
-        details.className = 'mac-setup-details';
-        const summary = document.createElement('summary');
-        summary.textContent = 'Setup & troubleshooting (one-time)';
-        details.appendChild(summary);
-        this.container.appendChild(details);
-        const parent = this.container;
-        this.container = details;
+        const apply = document.createElement('div');
+        apply.className = 'mac-apply';
+        const applyTitle = document.createElement('div');
+        applyTitle.className = 'mac-apply-title';
+        applyTitle.textContent = 'Apply on Mac (Terminal) — after “Download azan.conf.json”';
+        apply.appendChild(applyTitle);
 
         const pre = document.createElement('pre');
         pre.className = 'mac-instructions';
         pre.textContent = this.buildInstallCommands();
-        this.container.appendChild(pre);
+        apply.appendChild(pre);
 
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
-        copyBtn.className = 'mac-btn mac-btn-secondary mac-copy-btn';
-        copyBtn.textContent = 'Copy install commands';
-        copyBtn.addEventListener('click', () => this.copyText(this.buildInstallCommands(), copyBtn));
-        this.container.appendChild(copyBtn);
+        copyBtn.className = 'mac-btn mac-btn-primary mac-copy-btn';
+        copyBtn.textContent = 'Copy apply command';
+        copyBtn.addEventListener('click', () => this.copyText(this.buildApplyCommand(), copyBtn));
+        apply.appendChild(copyBtn);
+        this.container.appendChild(apply);
+
+        // Troubleshooting stays collapsed so daily use is uncluttered.
+        const details = document.createElement('details');
+        details.className = 'mac-setup-details';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Check that it worked (troubleshooting)';
+        details.appendChild(summary);
+        this.container.appendChild(details);
+        const parent = this.container;
+        this.container = details;
 
         const verifyPre = document.createElement('pre');
         verifyPre.className = 'mac-instructions';
@@ -629,10 +637,14 @@ export class MacScheduler {
         this.container = parent;
     }
 
+    buildApplyCommand() {
+        return 'cd "$HOME/Desktop/Applications/AzanMaster/macos" && ./apply-config.sh';
+    }
+
     buildInstallCommands() {
         return [
-            '# Apply the downloaded config (no sudo needed)',
-            'cd "$HOME/Desktop/Applications/AzanMaster/macos" && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
+            '# Applies the newest azan.conf.json from Downloads (or Desktop). No sudo needed.',
+            this.buildApplyCommand()
         ].join('\n');
     }
 
@@ -650,7 +662,7 @@ export class MacScheduler {
             '',
             '# Times wrong or missing? Reapply the config (no sudo), wait 1-2 minutes,',
             '# then run the pmset line again. Wake times refresh automatically.',
-            'cd "$HOME/Desktop/Applications/AzanMaster/macos" && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
+            this.buildApplyCommand()
         ].join('\n');
     }
 

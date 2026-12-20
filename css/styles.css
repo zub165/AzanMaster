@@ -2189,6 +2189,13 @@ body {
     .azan-plan-badges { grid-column: 1 / -1; justify-content: flex-start; }
 }
 .mac-setup-details { margin-top: 10px; }
+.mac-apply {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--primary-color);
+    border-radius: 10px;
+}
+.mac-apply-title { font-weight: 600; color: var(--primary-color); margin-bottom: 6px; }
 .mac-setup-details summary { cursor: pointer; font-weight: 600; color: var(--primary-color); padding: 6px 0; }
 .azan-plan-mac {
     display: flex;
