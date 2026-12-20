@@ -49,6 +49,7 @@ if ! /usr/bin/osascript -l JavaScript "$SCRIPT_DST/azan-config.js" "$SRC" 2>/dev
 fi
 
 cp "$SRC" "$SUPPORT_DIR/azan.conf.json"
+/usr/bin/plutil -replace installedHelperFile -bool YES "$SUPPORT_DIR/azan.conf.json" 2>/dev/null || true
 echo "Config installed to: $SUPPORT_DIR/azan.conf.json"
 
 # The com.azanmaster.wake daemon (installed once by install.sh) runs as root,

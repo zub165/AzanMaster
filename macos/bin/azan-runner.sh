@@ -20,6 +20,12 @@ if [ ! -f "$CONFIG_PATH" ]; then
     exit 0
 fi
 
+# Mark the installed config so the web app can tell it apart from a downloaded
+# copy (e.g. ~/Downloads/azan.conf.json) when connecting automatic sync.
+if ! /usr/bin/plutil -extract installedHelperFile raw "$CONFIG_PATH" >/dev/null 2>&1; then
+    /usr/bin/plutil -replace installedHelperFile -bool YES "$CONFIG_PATH" 2>>"$LOG_FILE" || true
+fi
+
 CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SCRIPT_DIR/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
 if [ -z "$CONFIG_OUT" ] || [ "${CONFIG_OUT#ERROR}" != "$CONFIG_OUT" ]; then
     log "unable to read config: $CONFIG_OUT"

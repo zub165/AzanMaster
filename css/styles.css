@@ -2208,3 +2208,5 @@ body {
 .wake-alarm-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .wake-alarm-row { flex-wrap: wrap; align-items: center; }
 .wake-alarm-row .wake-alarm-qari { flex: 1 1 180px; min-width: 0; padding: 8px; border-radius: 5px; border: 1px solid #ddd; background-color: var(--card-bg); color: var(--text-color); }
+.mac-prayer-play { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.mac-prayer-wake.is-muted { opacity: 0.45; }

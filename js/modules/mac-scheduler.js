@@ -4,6 +4,7 @@ const STORAGE_KEY = 'macAzanConfig';
 const FILE_HANDLE_DB = 'azan-master-native-config';
 const FILE_HANDLE_STORE = 'handles';
 const FILE_HANDLE_KEY = 'schedule-config';
+const WRONG_FILE_MESSAGE = 'That is not the Mac helper’s file (for example a copy in Downloads). Click “Connect Mac schedule”, press Command+Shift+G, enter ~/Library/Application Support/AzanMaster and choose azan.conf.json there.';
 
 const PRAYERS = [
     { name: 'fajr', label: 'Fajr', time: '05:12', useFajrAudio: true, wake: true },
@@ -104,7 +105,7 @@ export class MacScheduler {
             if (!/^\d{2}:\d{2}$/.test(time || '')) return;
             let reason = '';
             if (mode === 'wakeup') reason = 'Off — “Wake-up alarm only” is selected';
-            else if (!plan.enabled) reason = 'Unticked below';
+            else if (!plan.enabled) reason = 'Off — “Play” is unticked in the Mac section below';
             const select = document.getElementById(`${prayer.name}QariSelect`);
             entries.push({
                 icon: '🕌',
@@ -222,7 +223,7 @@ export class MacScheduler {
             name.textContent = `${entry.icon} ${entry.label}`;
             const detail = document.createElement('small');
             detail.textContent = entry.plays
-                ? `${entry.adhan} · ${entry.source}`
+                ? `Adhan: ${entry.adhan} · ${entry.source}`
                 : entry.reason;
             main.appendChild(name);
             main.appendChild(detail);
@@ -462,7 +463,7 @@ export class MacScheduler {
         group.className = 'setting-group';
 
         const heading = document.createElement('label');
-        heading.textContent = 'Azan prayer times (24-hour) — tick “Wake” to wake the Mac for that prayer. Ignored when “Wake-up alarm only” is selected above.';
+        heading.textContent = 'Prayer Azan times — “Play” = this prayer’s Azan plays, “Wake” = also wake the Mac from sleep for it. Ignored when “Wake-up alarm only” is selected above.';
         group.appendChild(heading);
 
         const list = document.createElement('div');
@@ -479,8 +480,16 @@ export class MacScheduler {
             input.setAttribute('aria-label', `Enable ${prayer.label}`);
             input.addEventListener('change', () => {
                 prayer.enabled = input.checked;
+                syncWakeState();
                 this.syncAndSave();
             });
+
+            const playLabel = document.createElement('label');
+            playLabel.className = 'mac-prayer-play';
+            const playText = document.createElement('span');
+            playText.textContent = 'Play';
+            playLabel.appendChild(input);
+            playLabel.appendChild(playText);
 
             const name = document.createElement('span');
             name.className = 'mac-prayer-name';
@@ -506,6 +515,12 @@ export class MacScheduler {
             wakeInput.setAttribute('aria-label', `Wake the Mac for ${prayer.label}`);
             wakeInput.addEventListener('change', () => {
                 prayer.wake = wakeInput.checked;
+                // Waking the Mac for a prayer only makes sense if its Azan plays.
+                if (wakeInput.checked && !input.checked) {
+                    input.checked = true;
+                    prayer.enabled = true;
+                    syncWakeState();
+                }
                 this.syncAndSave();
             });
 
@@ -515,9 +530,15 @@ export class MacScheduler {
             wakeLabel.appendChild(wakeInput);
             wakeLabel.appendChild(wakeText);
 
+            function syncWakeState() {
+                wakeLabel.classList.toggle('is-muted', !input.checked);
+                wakeLabel.title = input.checked ? '' : 'Tick Play first — this prayer is off';
+            }
+            syncWakeState();
+
             this.inputs.prayers[prayer.name] = { enabled: input, time: timeInput, wake: wakeInput };
 
-            row.appendChild(input);
+            row.appendChild(playLabel);
             row.appendChild(name);
             row.appendChild(timeInput);
             row.appendChild(wakeLabel);
@@ -827,6 +848,35 @@ export class MacScheduler {
         });
     }
 
+    /**
+     * True only for the helper's installed config (stamped by the Mac helper),
+     * not a downloaded copy such as ~/Downloads/azan.conf.json.
+     */
+    async isInstalledHandle(handle) {
+        try {
+            const data = JSON.parse(await (await handle.getFile()).text());
+            return Boolean(data && data.installedHelperFile === true);
+        } catch (error) {
+            return false;
+        }
+    }
+
+    async forgetFileHandle() {
+        this.fileHandle = null;
+        this.autoSyncReady = false;
+        try {
+            const db = await this.openHandleDatabase();
+            await new Promise(resolve => {
+                const transaction = db.transaction(FILE_HANDLE_STORE, 'readwrite');
+                transaction.objectStore(FILE_HANDLE_STORE).delete(FILE_HANDLE_KEY);
+                transaction.oncomplete = () => { db.close(); resolve(); };
+                transaction.onerror = () => { db.close(); resolve(); };
+            });
+        } catch (error) {
+            console.warn('Unable to clear saved schedule file:', error);
+        }
+    }
+
     async restoreAutomaticSync() {
         if (!('showOpenFilePicker' in window)) return;
         try {
@@ -834,6 +884,11 @@ export class MacScheduler {
             if (!this.fileHandle) return;
             const permission = await this.fileHandle.queryPermission({ mode: 'readwrite' });
             this.autoSyncReady = permission === 'granted';
+            if (this.autoSyncReady && !(await this.isInstalledHandle(this.fileHandle))) {
+                await this.forgetFileHandle();
+                this.setStatus(WRONG_FILE_MESSAGE);
+                return;
+            }
             if (this.autoSyncReady) {
                 await this.writeAutomaticConfig();
             } else {
@@ -851,20 +906,23 @@ export class MacScheduler {
         }
 
         try {
-            let handle = this.fileHandle;
-            if (!handle) {
-                [handle] = await window.showOpenFilePicker({
-                    multiple: false,
-                    types: [{ description: 'Adhan Master schedule', accept: { 'application/json': ['.json'] } }]
-                });
-            }
+            // Always let the user pick, so a wrong saved file can be replaced.
+            const [handle] = await window.showOpenFilePicker({
+                multiple: false,
+                types: [{ description: 'Adhan Master schedule', accept: { 'application/json': ['.json'] } }]
+            });
             if (handle.name !== 'azan.conf.json') {
-                this.setStatus('Choose azan.conf.json in Library/Application Support/AzanMaster. In the file picker, press Command+Shift+G and enter ~/Library/Application Support/AzanMaster.');
+                this.setStatus(WRONG_FILE_MESSAGE);
                 return;
             }
             const permission = await handle.requestPermission({ mode: 'readwrite' });
             if (permission !== 'granted') {
                 this.setStatus('Chrome did not get permission. Click “Connect automatic schedule” again and choose “Allow on every visit” (or “Edit file”). Or use Download azan.conf.json + apply-config.sh instead.');
+                return;
+            }
+            if (!(await this.isInstalledHandle(handle))) {
+                await this.forgetFileHandle();
+                this.setStatus(WRONG_FILE_MESSAGE);
                 return;
             }
             this.fileHandle = handle;
@@ -893,7 +951,7 @@ export class MacScheduler {
                 this.setStatus('Chrome needs permission again. Click “Connect automatic schedule” to resume automatic updates.');
                 return;
             }
-            const configText = JSON.stringify(this.buildConfigPayload(), null, 2);
+            const configText = JSON.stringify({ ...this.buildConfigPayload(), installedHelperFile: true }, null, 2);
             const currentFile = await this.fileHandle.getFile();
             if (await currentFile.text() === configText) {
                 this.autoSyncReady = true;

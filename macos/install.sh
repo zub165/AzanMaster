@@ -115,6 +115,7 @@ if [ -n "$CONFIG_SOURCE" ]; then
 elif [ ! -f "$SUPPORT_DIR/azan.conf.json" ]; then
     cp "$SCRIPT_DIR/azan.conf.json" "$SUPPORT_DIR/azan.conf.json"
 fi
+/usr/bin/plutil -replace installedHelperFile -bool YES "$SUPPORT_DIR/azan.conf.json" 2>/dev/null || true
 echo "Config:  $SUPPORT_DIR/azan.conf.json"
 echo
 
