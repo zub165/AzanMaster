@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v19';
+const CACHE_NAME = 'adhan-master-v20';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
@@ -53,7 +53,8 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME)
       .then(cache => {
         console.log('[Service Worker] Caching app shell and content');
-        return cache.addAll(ASSETS_TO_CACHE);
+        // Bypass the HTTP cache so a new cache version never stores stale files.
+        return cache.addAll(ASSETS_TO_CACHE.map(url => new Request(url, { cache: 'reload' })));
       })
       .catch(error => {
         console.error('[Service Worker] Cache failure:', error);
@@ -132,6 +133,24 @@ self.addEventListener('fetch', event => {
     return;
   }
   
+  // App code (page, scripts, styles, manifest): network first so a new deploy
+  // shows up on the next load; fall back to cache only when offline.
+  const url = new URL(event.request.url);
+  const isAppCode = url.origin === self.location.origin &&
+    (event.request.mode === 'navigate' || /\.(html|js|css|json)$/.test(url.pathname) || url.pathname.endsWith('/'));
+  if (isAppCode) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then(response => {
+          event.waitUntil(putInCacheSafely(event.request, response));
+          return response;
+        })
+        .catch(() => caches.match(event.request, { ignoreSearch: true })
+          .then(cached => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
   // For all other requests, use cache first, then network
   event.respondWith(
     caches.match(event.request)
