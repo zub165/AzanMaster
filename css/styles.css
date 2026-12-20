@@ -870,7 +870,8 @@ body {
     margin-bottom: 15px;
 }
 
-.qari-select {
+.qari-select,
+.play-mode-select {
     width: 100%;
     padding: 8px;
     border-radius: 5px;
@@ -2109,3 +2110,83 @@ body {
     padding: 4px 10px;
     font-size: 0.85rem;
 }
+
+/* Today's Azan schedule (wake-up alarm section) */
+.azan-plan {
+    margin: 12px 0 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(var(--primary-color-rgb), 0.25);
+    background: rgba(var(--primary-color-rgb), 0.06);
+}
+.azan-plan-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--primary-color);
+}
+.azan-plan-next {
+    margin: 6px 0 2px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-color);
+}
+.azan-plan-list {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.azan-plan-row {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--card-bg);
+    border-left: 4px solid rgba(var(--primary-color-rgb), 0.5);
+}
+.azan-plan-row.is-next {
+    border-left-color: var(--primary-color);
+    box-shadow: 0 0 0 2px rgba(var(--primary-color-rgb), 0.35);
+}
+.azan-plan-row.is-past { opacity: 0.6; }
+.azan-plan-row.is-off { opacity: 0.55; border-left-color: #9e9e9e; }
+.azan-plan-row.is-off .azan-plan-time { text-decoration: line-through; }
+.azan-plan-time {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text-color);
+}
+.azan-plan-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--text-color);
+}
+.azan-plan-main small {
+    opacity: 0.75;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.azan-plan-badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.azan-plan-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.badge-on { background: rgba(46, 125, 50, 0.15); color: #2e7d32; }
+.badge-wake { background: rgba(25, 118, 210, 0.15); color: #1565c0; }
+.badge-off { background: rgba(158, 158, 158, 0.2); color: #616161; }
+.badge-past { background: rgba(158, 158, 158, 0.15); color: #757575; }
+@media (max-width: 480px) {
+    .azan-plan-row { grid-template-columns: 4.6rem 1fr; }
+    .azan-plan-badges { grid-column: 1 / -1; justify-content: flex-start; }
+}
+.mac-setup-details { margin-top: 10px; }
+.mac-setup-details summary { cursor: pointer; font-weight: 600; color: var(--primary-color); padding: 6px 0; }

@@ -23,13 +23,192 @@ export class MacScheduler {
         this.fileHandle = null;
         this.writeTimer = null;
         this.autoSyncReady = false;
+        this.onScheduleChanged = null;
+        this.previewEl = document.getElementById('azanSchedulePreview');
         this.config = this.loadConfig();
 
         if (this.container) {
             this.render();
             this.restoreAutomaticSync();
-            window.addEventListener('azan-config-changed', () => this.scheduleAutomaticWrite());
+            window.addEventListener('azan-config-changed', () => {
+                this.scheduleAutomaticWrite();
+                this.renderSchedulePreview();
+            });
         }
+        if (this.previewEl) {
+            this.renderSchedulePreview();
+            setInterval(() => this.renderSchedulePreview(), 30000);
+        }
+    }
+
+    /**
+     * On/off tick and time source for one prayer, shared by browser and Mac.
+     * @param {string} name - Prayer key
+     * @returns {{enabled: boolean, fixedTime: boolean, time: string}|null}
+     */
+    getPrayerPlan(name) {
+        const prayer = this.config.prayers.find(item => item.name === name);
+        if (!prayer) return null;
+        const time = prayer.time || '';
+        return {
+            enabled: prayer.enabled !== false,
+            fixedTime: Boolean(prayer.fixedTime) && /^\d{2}:\d{2}$/.test(time),
+            time
+        };
+    }
+
+    qariName(qariId) {
+        const qaris = (this.adhanPlayer && this.adhanPlayer.qaris) || [];
+        const qari = qaris.find(item => item.id === qariId);
+        return qari ? qari.name : 'Default Adhan';
+    }
+
+    formatClock(hm) {
+        const [h, m] = hm.split(':').map(Number);
+        const suffix = h >= 12 ? 'PM' : 'AM';
+        return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${suffix}`;
+    }
+
+    /**
+     * Build today's list of automatic Adhans: when, which recording, and why
+     * an entry is off. Mirrors what the browser and the Mac helper will do.
+     */
+    buildTodayPlan() {
+        const mode = getAzanPlayMode();
+        const calculated = this.getCalculatedTimes() || {};
+        const macOn = this.config.enabled !== false;
+        const entries = [];
+
+        let alarm = null;
+        try {
+            alarm = JSON.parse(localStorage.getItem('wakeAlarmConfig') || 'null');
+        } catch (error) {
+            alarm = null;
+        }
+        if (alarm && alarm.time) {
+            let reason = '';
+            if (!alarm.enabled) reason = 'Alarm is turned off';
+            else if (mode === 'prayers') reason = 'Off — “Prayer Azan times only” is selected';
+            entries.push({
+                icon: '⏰',
+                label: 'Wake-Up Alarm',
+                time: alarm.time,
+                source: 'alarm time',
+                adhan: this.qariName(alarm.qariId || (this.adhanPlayer && this.adhanPlayer.getDefaultQariId && this.adhanPlayer.getDefaultQariId())),
+                plays: !reason,
+                reason,
+                wakes: macOn && !reason
+            });
+        }
+
+        this.config.prayers.forEach(prayer => {
+            const plan = this.getPrayerPlan(prayer.name);
+            const time = plan.fixedTime ? plan.time : (calculated[prayer.name] || plan.time);
+            if (!/^\d{2}:\d{2}$/.test(time || '')) return;
+            let reason = '';
+            if (mode === 'wakeup') reason = 'Off — “Wake-up alarm only” is selected';
+            else if (!plan.enabled) reason = 'Unticked below';
+            const select = document.getElementById(`${prayer.name}QariSelect`);
+            entries.push({
+                icon: '🕌',
+                label: prayer.label,
+                time,
+                source: plan.fixedTime ? 'your time' : (calculated[prayer.name] ? 'calculated' : 'saved time'),
+                adhan: this.qariName(select ? select.value : ''),
+                plays: !reason,
+                reason,
+                wakes: macOn && !reason && this.config.wake !== false && prayer.wake !== false
+            });
+        });
+
+        entries.sort((a, b) => a.time.localeCompare(b.time));
+        return { mode, entries };
+    }
+
+    renderSchedulePreview() {
+        if (!this.previewEl) return;
+        const { mode, entries } = this.buildTodayPlan();
+        const now = new Date();
+        const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const next = entries.find(entry => entry.plays && entry.time >= nowHm)
+            || entries.find(entry => entry.plays);
+
+        const el = this.previewEl;
+        el.innerHTML = '';
+
+        const title = document.createElement('div');
+        title.className = 'azan-plan-title';
+        title.textContent = 'Today’s Azan schedule';
+        el.appendChild(title);
+
+        const headline = document.createElement('div');
+        headline.className = 'azan-plan-next';
+        if (next) {
+            const when = next.time >= nowHm ? 'Next' : 'Next (tomorrow)';
+            headline.textContent = `${when}: ${next.label} at ${this.formatClock(next.time)} — ${next.adhan}`;
+        } else {
+            headline.textContent = 'No Azan will play automatically. Pick an option above or tick a prayer.';
+        }
+        el.appendChild(headline);
+
+        const modeText = {
+            both: 'Playing the wake-up alarm and the ticked prayer times.',
+            wakeup: 'Only the wake-up alarm plays. Prayer-time Azans are off.',
+            prayers: 'Only prayer-time Azans play. The wake-up alarm is off.'
+        };
+        const modeLine = document.createElement('div');
+        modeLine.className = 'setting-description';
+        modeLine.textContent = modeText[mode];
+        el.appendChild(modeLine);
+
+        const list = document.createElement('ul');
+        list.className = 'azan-plan-list';
+        entries.forEach(entry => {
+            const row = document.createElement('li');
+            row.className = 'azan-plan-row';
+            if (!entry.plays) row.classList.add('is-off');
+            else if (entry.time < nowHm && entry !== next) row.classList.add('is-past');
+            if (entry === next) row.classList.add('is-next');
+
+            const time = document.createElement('span');
+            time.className = 'azan-plan-time';
+            time.textContent = this.formatClock(entry.time);
+
+            const main = document.createElement('span');
+            main.className = 'azan-plan-main';
+            const name = document.createElement('strong');
+            name.textContent = `${entry.icon} ${entry.label}`;
+            const detail = document.createElement('small');
+            detail.textContent = entry.plays
+                ? `${entry.adhan} · ${entry.source}`
+                : entry.reason;
+            main.appendChild(name);
+            main.appendChild(detail);
+
+            const badges = document.createElement('span');
+            badges.className = 'azan-plan-badges';
+            const addBadge = (text, cls) => {
+                const badge = document.createElement('span');
+                badge.className = `azan-plan-badge ${cls}`;
+                badge.textContent = text;
+                badges.appendChild(badge);
+            };
+            if (!entry.plays) {
+                addBadge('Off', 'badge-off');
+            } else {
+                const passed = entry.time < nowHm;
+                if (!passed) addBadge('Plays', 'badge-on');
+                else if (entry === next) addBadge('Tomorrow', 'badge-on');
+                else addBadge('Passed', 'badge-past');
+                if (entry.wakes) addBadge('Wakes Mac', 'badge-wake');
+            }
+
+            row.appendChild(time);
+            row.appendChild(main);
+            row.appendChild(badges);
+            list.appendChild(row);
+        });
+        el.appendChild(list);
     }
 
     setPrayerCalculator(prayerCalculator) {
@@ -439,6 +618,12 @@ export class MacScheduler {
         this.syncFromInputs();
         this.saveConfig();
         this.scheduleAutomaticWrite();
+        this.notifyScheduleChanged();
+    }
+
+    notifyScheduleChanged() {
+        this.renderSchedulePreview();
+        if (typeof this.onScheduleChanged === 'function') this.onScheduleChanged();
     }
 
     fillFromCalculated() {
@@ -460,6 +645,7 @@ export class MacScheduler {
 
         this.saveConfig();
         this.scheduleAutomaticWrite();
+        this.notifyScheduleChanged();
         this.setStatus('Filled times from today’s calculated prayer times.');
     }
 

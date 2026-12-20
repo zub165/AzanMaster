@@ -92,6 +92,11 @@ class AppInitializer {
 
         // Initialize the Mac auto-Azan control panel
         this.macScheduler = new MacScheduler(this.prayerCalculator, this.adhanPlayer);
+        this.macScheduler.onScheduleChanged = () => {
+            if (this.prayerCalculator && this.prayerCalculator.prayerTimes) {
+                this.scheduleObligatoryAdhans(this.prayerCalculator.prayerTimes);
+            }
+        };
 
         // Initialize the wake-up alarm and Adhan library
         this.wakeAlarm = new WakeAlarm(this.adhanPlayer, this.prayerCalculator);
@@ -232,8 +237,20 @@ class AppInitializer {
             const value = prayerTimes[name];
             if (!value) return;
 
-            const time = new Date(value);
+            let time = new Date(value);
             if (Number.isNaN(time.getTime())) return;
+
+            // Follow the same on/off tick and hand-typed time as the Mac schedule
+            // so the browser and the Mac never play one prayer at two times.
+            const plan = this.macScheduler ? this.macScheduler.getPrayerPlan(name) : null;
+            if (plan && !plan.enabled) {
+                this.adhanPlayer.cancelScheduledAdhan(name);
+                return;
+            }
+            if (plan && plan.fixedTime) {
+                const [hh, mm] = plan.time.split(':').map(Number);
+                time = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+            }
 
             if (time > now) {
                 this.adhanPlayer.scheduleAdhan(name, time);

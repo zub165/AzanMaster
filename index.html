@@ -279,12 +279,13 @@
                     <label>Wake-Up Alarm</label>
                     <div class="wake-alarm-controls">
                         <label for="azanPlayMode">What should play</label>
-                        <select id="azanPlayMode" class="qari-select">
+                        <select id="azanPlayMode" class="play-mode-select">
                             <option value="both">Wake-up alarm + prayer Azan times</option>
                             <option value="wakeup">Wake-up alarm only (no prayer Azan)</option>
                             <option value="prayers">Prayer Azan times only (no wake-up alarm)</option>
                         </select>
                     </div>
+                    <div id="azanSchedulePreview" class="azan-plan" aria-live="polite"></div>
                     <div class="toggle-group">
                         <input type="checkbox" id="wakeAlarmEnabled" class="toggle-input">
                         <label for="wakeAlarmEnabled" class="toggle-label">Enable daily wake-up alarm</label>
@@ -298,12 +299,9 @@
                     </div>
                     <div id="wakeAlarmStatus" class="setting-description">Wake-up alarm is off.</div>
                     <div class="setting-description">
-                        Plays the selected Adhan while this page or installed app is open.
-                        To wake a sleeping Mac, install the Mac helper, then connect the automatic
-                        schedule once from Chrome's Mac section. After you grant file access, changes
-                        to the alarm and wake settings update the Mac schedule automatically.
-                        Android browsers cannot wake a sleeping computer, and Android may suspend
-                        page alarms when the app is closed.
+                        The list above shows exactly which Azan plays and when. Entries marked
+                        <strong>Wakes Mac</strong> also play while the Mac is asleep (Mac helper required);
+                        the others play only while this page is open.
                     </div>
                 </div>
 
@@ -332,12 +330,9 @@
             <div id="mac-scheduler-section" class="settings-section">
                 <h3>Automatic Azan on Mac (works while asleep)</h3>
                 <div class="setting-description">
-                    Set the five prayer times, download the config, and install the small native helper.
-                    The helper uses macOS scheduled wake (pmset) to wake a sleeping Mac and play the Adhan.
-                    A web page on its own cannot wake a sleeping Mac.
-                    Tick the <strong>Wake</strong> box on each prayer you want the Mac to wake for; only
-                    ticked prayers add a scheduled wake event. An enabled Wake-Up Alarm is included too.
-                    In Chrome, connect the automatic schedule once to keep Mac settings in sync.
+                    Left checkbox = the prayer's Azan plays. <strong>Wake</strong> = the Mac wakes from sleep for it.
+                    Typing a time keeps your time; “Use calculated prayer times” switches back to calculated.
+                    See “Today’s Azan schedule” in the Wake-Up Alarm section for the result.
                 </div>
                 <div id="macScheduler"></div>
             </div>
