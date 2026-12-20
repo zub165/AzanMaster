@@ -553,34 +553,41 @@ export class MacScheduler {
 
     buildInstallCommands() {
         return [
-            '# 1. Make sure the app folder exists (clone it if it was deleted)',
+            '# 1. Get the latest app folder (clone if missing, update if present)',
             'APP="$HOME/Desktop/Applications/AzanMaster"',
             'if [ ! -d "$APP" ]; then',
             '  mkdir -p "$HOME/Desktop/Applications"',
             '  git clone https://github.com/zub165/AzanMaster.git "$APP"',
+            'else',
+            '  git -C "$APP" pull --ff-only',
             'fi',
             '',
-            '# 2. Install the native helper',
+            '# 2. Install the native helper (asks for your Mac password ONCE)',
             'cd "$APP/macos"',
             'chmod +x *.sh bin/*.sh',
             './install.sh',
             '',
-            '# 3. Save azan.conf.json to your Desktop, then apply it:',
-            'cd ~/Desktop/Applications/AzanMaster/macos && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
+            '# 3. Optional: apply a downloaded config (no sudo needed).',
+            '#    Skip this if "Connect automatic schedule" is working.',
+            './apply-config.sh "$HOME/Desktop/azan.conf.json"'
         ].join('\n');
     }
 
     buildVerifyCommands() {
         return [
-            '# Show scheduled wake events (should list wakeorpoweron ... by \'AdhanMaster\')',
+            '# Scheduled wake events (each is ~90s before its Azan, by \'AdhanMaster\')',
             'pmset -g sched | grep AdhanMaster',
             '',
-            '# Show recent playback log lines',
+            '# Playback log ("playing ..." = Azan played)',
             'tail -n 20 "$HOME/Library/Application Support/AzanMaster/logs/runner.log"',
             '',
-            '# If a wake time appears twice or custom time is missing, reapply config:',
-            'cd ~/Desktop/Applications/AzanMaster/macos && ./apply-config.sh "$HOME/Desktop/azan.conf.json"',
-            'pmset -g sched | grep AdhanMaster'
+            '# Wake-schedule log ("scheduled N wake events" = OK)',
+            'tail -n 5 "/Library/Application Support/AzanMaster/logs/wake.log" 2>/dev/null \\',
+            '  || tail -n 5 "$HOME/Library/Application Support/AzanMaster/logs/wake.log"',
+            '',
+            '# Times wrong or missing? Reapply the config (no sudo), wait 1-2 minutes,',
+            '# then run the pmset line again. Wake times refresh automatically.',
+            'cd "$HOME/Desktop/Applications/AzanMaster/macos" && ./apply-config.sh "$HOME/Desktop/azan.conf.json"'
         ].join('\n');
     }
 
