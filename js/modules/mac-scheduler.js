@@ -330,9 +330,19 @@ export class MacScheduler {
     renderInstructions() {
         const note = document.createElement('div');
         note.className = 'setting-description';
-        note.textContent = 'Install the native helper once, then in Chrome connect the automatic schedule to the installed azan.conf.json file. After the one-time file permission, alarm, prayer, location, calculation method, volume, and Adhan changes update the schedule automatically. Keep this app open in Chrome while changing settings. Download and apply a config manually if automatic file access is unavailable.';
+        note.textContent = 'Already installed? You only need “Connect automatic schedule” (or Download + apply). No sudo is needed for changes. The commands below are for first-time setup and troubleshooting.';
 
         this.container.appendChild(note);
+
+        // One-time setup / troubleshooting stays collapsed so daily use is uncluttered.
+        const details = document.createElement('details');
+        details.className = 'mac-setup-details';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Setup & troubleshooting (one-time)';
+        details.appendChild(summary);
+        this.container.appendChild(details);
+        const parent = this.container;
+        this.container = details;
 
         const pre = document.createElement('pre');
         pre.className = 'mac-instructions';
@@ -358,6 +368,8 @@ export class MacScheduler {
         verifyBtn.textContent = 'Copy verify commands';
         verifyBtn.addEventListener('click', () => this.copyText(this.buildVerifyCommands(), verifyBtn));
         this.container.appendChild(verifyBtn);
+
+        this.container = parent;
     }
 
     buildInstallCommands() {
@@ -624,7 +636,7 @@ export class MacScheduler {
             }
             const permission = await handle.requestPermission({ mode: 'readwrite' });
             if (permission !== 'granted') {
-                this.setStatus('Chrome did not grant permission to update the schedule file.');
+                this.setStatus('Chrome did not get permission. Click “Connect automatic schedule” again and choose “Allow on every visit” (or “Edit file”). Or use Download azan.conf.json + apply-config.sh instead.');
                 return;
             }
             this.fileHandle = handle;

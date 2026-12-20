@@ -1,5 +1,5 @@
 // Service Worker for Adhan Master
-const CACHE_NAME = 'adhan-master-v12';
+const CACHE_NAME = 'adhan-master-v13';
 
 // Assets to cache
 const ASSETS_TO_CACHE = [
