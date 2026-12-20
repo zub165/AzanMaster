@@ -4,6 +4,17 @@ const STORAGE_KEY = 'macAzanConfig';
 const FILE_HANDLE_DB = 'azan-master-native-config';
 const FILE_HANDLE_STORE = 'handles';
 const FILE_HANDLE_KEY = 'schedule-config';
+const DOWNLOADED_SIGNATURE_KEY = 'macDownloadedSignature';
+const APPLIED_SIGNATURE_KEY = 'macAppliedSignature';
+
+function readStored(key) {
+    try { return localStorage.getItem(key); } catch (error) { return null; }
+}
+
+function writeStored(key, value) {
+    try { localStorage.setItem(key, value); } catch (error) { /* storage unavailable */ }
+}
+
 const WRONG_FILE_MESSAGE = 'That is not the Mac helper’s file (for example a copy in Downloads). Click “Connect Mac schedule”, press Command+Shift+G, enter ~/Library/Application Support/AzanMaster and choose azan.conf.json there.';
 
 const PRAYERS = [
@@ -151,9 +162,26 @@ export class MacScheduler {
                 this.syncAndSave();
             });
         } else if (!this.fileHandle || !this.autoSyncReady) {
-            box.classList.add('is-warn');
-            text.textContent = '⚠ Mac not updated — your Mac still uses the last schedule it received. Connect once so changes here reach the Mac (or Download + apply-config).';
-            addAction('Connect Mac schedule', () => this.connectAutomaticSync());
+            // Without Connect the page cannot read the Mac's file, so track the
+            // Download + Terminal Apply route by what was downloaded/applied.
+            const signature = this.configSignature();
+            if (signature === readStored(APPLIED_SIGNATURE_KEY)) {
+                box.classList.add('is-ok');
+                text.textContent = '✓ Applied on Mac (via Terminal) — the Mac has this exact schedule. Change anything here and you will need to Download + Apply again.';
+            } else if (signature === readStored(DOWNLOADED_SIGNATURE_KEY)) {
+                box.classList.add('is-warn');
+                text.textContent = '⬇ Downloaded — now run the Apply command in Terminal (Copy apply command), then press “I ran Apply”.';
+                addAction('Copy apply command', event => this.copyText(this.buildApplyCommand(), event.currentTarget));
+                addAction('I ran Apply', () => {
+                    writeStored(APPLIED_SIGNATURE_KEY, signature);
+                    this.renderSchedulePreview();
+                });
+            } else {
+                box.classList.add('is-warn');
+                text.textContent = '⚠ Mac not updated — the Mac does not have the schedule shown here yet. Connect (automatic) or Download and run Apply in Terminal.';
+                addAction('Connect Mac schedule', () => this.connectAutomaticSync());
+                addAction('Download', () => this.downloadConfig());
+            }
         } else {
             box.classList.add('is-ok');
             text.textContent = '✓ Mac is in sync — “Wakes Mac” entries play even when the Mac is asleep.';
@@ -851,8 +879,16 @@ export class MacScheduler {
         return payload;
     }
 
+    /** Schedule fingerprint; location is left out because GPS jitters between loads. */
+    configSignature() {
+        const { location, method, madhab, ...schedule } = this.buildConfigPayload();
+        return JSON.stringify(schedule);
+    }
+
     downloadConfig() {
         this.syncAndSave();
+        writeStored(DOWNLOADED_SIGNATURE_KEY, this.configSignature());
+        this.renderSchedulePreview();
         const payload = this.buildConfigPayload();
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
