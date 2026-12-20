@@ -559,6 +559,12 @@ export class MacScheduler {
         useBtn.textContent = 'Use calculated prayer times';
         useBtn.addEventListener('click', () => this.fillFromCalculated());
 
+        const wakeBtn = document.createElement('button');
+        wakeBtn.type = 'button';
+        wakeBtn.className = 'mac-btn mac-btn-secondary';
+        wakeBtn.textContent = 'Use wake-up times';
+        wakeBtn.addEventListener('click', () => this.useWakeUpTimes());
+
         const downloadBtn = document.createElement('button');
         downloadBtn.type = 'button';
         downloadBtn.className = 'mac-btn mac-btn-primary';
@@ -572,6 +578,7 @@ export class MacScheduler {
         connectBtn.addEventListener('click', () => this.connectAutomaticSync());
 
         actions.appendChild(useBtn);
+        actions.appendChild(wakeBtn);
         actions.appendChild(connectBtn);
         actions.appendChild(downloadBtn);
         this.container.appendChild(actions);
@@ -709,7 +716,35 @@ export class MacScheduler {
         this.saveConfig();
         this.scheduleAutomaticWrite();
         this.notifyScheduleChanged();
+
+        // Calculated prayer times would never play in wake-up-only mode.
+        const modeSelect = document.getElementById('azanPlayMode');
+        if (modeSelect && getAzanPlayMode() === 'wakeup') {
+            modeSelect.value = 'both';
+            modeSelect.dispatchEvent(new Event('change'));
+            this.setStatus('Filled today’s calculated prayer times and turned prayer Azans back on (wake-up alarms still play).');
+            return;
+        }
         this.setStatus('Filled times from today’s calculated prayer times.');
+    }
+
+    /** Play the Azan only at the wake-up alarm times (no prayer Azans). */
+    useWakeUpTimes() {
+        const modeSelect = document.getElementById('azanPlayMode');
+        if (!modeSelect) return;
+        // The play-mode change handler saves the mode, turns the alarms on,
+        // and fires azan-config-changed, which rewrites the Mac schedule.
+        modeSelect.value = 'wakeup';
+        modeSelect.dispatchEvent(new Event('change'));
+
+        const alarms = readWakeAlarmConfig().alarms || [];
+        const times = alarms.map(alarm => alarm.time).filter(Boolean).sort();
+        this.setStatus(times.length
+            ? `Wake-up only: the Azan plays at ${times.join(', ')} and not at prayer times. Edit or add times in the Wake-Up Alarm section.`
+            : 'Wake-up only: add a wake-up time in the Wake-Up Alarm section.');
+
+        const group = document.getElementById('wakeAlarmGroup');
+        if (group) group.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     getCalculatedTimes() {
