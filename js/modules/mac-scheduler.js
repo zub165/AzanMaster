@@ -125,6 +125,44 @@ export class MacScheduler {
         return { mode, entries };
     }
 
+    /**
+     * Banner saying whether the sleeping Mac will actually play this schedule,
+     * with a one-click fix when it will not.
+     */
+    buildMacStatus() {
+        const box = document.createElement('div');
+        box.className = 'azan-plan-mac';
+        const text = document.createElement('span');
+        box.appendChild(text);
+
+        const addAction = (label, handler) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mac-btn mac-btn-primary azan-plan-action';
+            btn.textContent = label;
+            btn.addEventListener('click', handler);
+            box.appendChild(btn);
+        };
+
+        if (this.config.enabled === false) {
+            box.classList.add('is-warn');
+            text.textContent = '⚠ Mac auto-Azan is OFF — nothing plays while the Mac is asleep or this page is closed.';
+            addAction('Turn on for Mac', () => {
+                this.config.enabled = true;
+                if (this.inputs.enabled) this.inputs.enabled.checked = true;
+                this.syncAndSave();
+            });
+        } else if (!this.fileHandle || !this.autoSyncReady) {
+            box.classList.add('is-warn');
+            text.textContent = '⚠ Mac not updated — your Mac still uses the last schedule it received. Connect once so changes here reach the Mac (or Download + apply-config).';
+            addAction('Connect Mac schedule', () => this.connectAutomaticSync());
+        } else {
+            box.classList.add('is-ok');
+            text.textContent = '✓ Mac is in sync — “Wakes Mac” entries play even when the Mac is asleep.';
+        }
+        return box;
+    }
+
     renderSchedulePreview() {
         if (!this.previewEl) return;
         const { mode, entries } = this.buildTodayPlan();
@@ -144,8 +182,13 @@ export class MacScheduler {
         const headline = document.createElement('div');
         headline.className = 'azan-plan-next';
         if (next) {
+            const [nh, nm] = next.time.split(':').map(Number);
+            const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), nh, nm);
+            if (target <= now) target.setDate(target.getDate() + 1);
+            const mins = Math.round((target - now) / 60000);
+            const inText = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
             const when = next.time >= nowHm ? 'Next' : 'Next (tomorrow)';
-            headline.textContent = `${when}: ${next.label} at ${this.formatClock(next.time)} — ${next.adhan}`;
+            headline.textContent = `${when}: ${next.label} at ${this.formatClock(next.time)} — ${next.adhan} (in ${inText})`;
         } else {
             headline.textContent = 'No Azan will play automatically. Pick an option above or tick a prayer.';
         }
@@ -160,6 +203,8 @@ export class MacScheduler {
         modeLine.className = 'setting-description';
         modeLine.textContent = modeText[mode];
         el.appendChild(modeLine);
+
+        el.appendChild(this.buildMacStatus());
 
         const list = document.createElement('ul');
         list.className = 'azan-plan-list';
@@ -201,6 +246,7 @@ export class MacScheduler {
                 else if (entry === next) addBadge('Tomorrow', 'badge-on');
                 else addBadge('Passed', 'badge-past');
                 if (entry.wakes) addBadge('Wakes Mac', 'badge-wake');
+                else addBadge('Only if page open', 'badge-off');
             }
 
             row.appendChild(time);
@@ -271,11 +317,18 @@ export class MacScheduler {
             audio: { ...defaults.audio, ...(stored.audio || {}) }
         };
 
+        // Configs saved before `fixedTime` existed: keep the times the user sees
+        // in the inputs instead of silently switching them to calculated times.
+        const legacy = Array.isArray(stored.prayers)
+            && !stored.prayers.some(item => item && 'fixedTime' in item);
+
         merged.prayers = defaults.prayers.map(prayer => {
             const saved = Array.isArray(stored.prayers)
                 ? stored.prayers.find(item => item && item.name === prayer.name)
                 : null;
-            return { ...prayer, ...(saved || {}) };
+            const result = { ...prayer, ...(saved || {}) };
+            if (legacy && saved && saved.time) result.fixedTime = true;
+            return result;
         });
 
         return merged;
@@ -880,5 +933,7 @@ export class MacScheduler {
         if (this.statusEl) {
             this.statusEl.textContent = message;
         }
+        // Sync state usually changed alongside the message; refresh the banner.
+        this.renderSchedulePreview();
     }
 }

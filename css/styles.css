@@ -2190,3 +2190,18 @@ body {
 }
 .mac-setup-details { margin-top: 10px; }
 .mac-setup-details summary { cursor: pointer; font-weight: 600; color: var(--primary-color); padding: 6px 0; }
+.azan-plan-mac {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+.azan-plan-mac span { flex: 1 1 260px; }
+.azan-plan-mac.is-warn { background: rgba(245, 124, 0, 0.12); color: #b45309; border: 1px solid rgba(245, 124, 0, 0.35); }
+.azan-plan-mac.is-ok { background: rgba(46, 125, 50, 0.12); color: #2e7d32; border: 1px solid rgba(46, 125, 50, 0.3); }
+.azan-plan-action { padding: 6px 12px; font-size: 0.85rem; }
