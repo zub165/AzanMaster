@@ -2205,3 +2205,6 @@ body {
 .azan-plan-mac.is-warn { background: rgba(245, 124, 0, 0.12); color: #b45309; border: 1px solid rgba(245, 124, 0, 0.35); }
 .azan-plan-mac.is-ok { background: rgba(46, 125, 50, 0.12); color: #2e7d32; border: 1px solid rgba(46, 125, 50, 0.3); }
 .azan-plan-action { padding: 6px 12px; font-size: 0.85rem; }
+.wake-alarm-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.wake-alarm-row { flex-wrap: wrap; align-items: center; }
+.wake-alarm-row .wake-alarm-qari { flex: 1 1 180px; min-width: 0; padding: 8px; border-radius: 5px; border: 1px solid #ddd; background-color: var(--card-bg); color: var(--text-color); }

@@ -288,16 +288,11 @@
                     <div id="azanSchedulePreview" class="azan-plan" aria-live="polite"></div>
                     <div class="toggle-group">
                         <input type="checkbox" id="wakeAlarmEnabled" class="toggle-input">
-                        <label for="wakeAlarmEnabled" class="toggle-label">Enable daily wake-up alarm</label>
+                        <label for="wakeAlarmEnabled" class="toggle-label">Enable daily wake-up alarms</label>
                     </div>
-                    <div class="wake-alarm-controls">
-                        <label for="wakeAlarmTime">Time</label>
-                        <input type="time" id="wakeAlarmTime" class="wake-alarm-time" value="04:30">
-                        <label for="wakeAlarmQari">Adhan</label>
-                        <select id="wakeAlarmQari" class="qari-select wake-alarm-qari"></select>
-                        <button type="button" id="wakeAlarmTest" class="mac-btn mac-btn-secondary">Test</button>
-                    </div>
-                    <div id="wakeAlarmStatus" class="setting-description">Wake-up alarm is off.</div>
+                    <div id="wakeAlarmList" class="wake-alarm-list"></div>
+                    <button type="button" id="wakeAlarmAdd" class="mac-btn mac-btn-secondary">+ Add another wake-up time</button>
+                    <div id="wakeAlarmStatus" class="setting-description">Wake-up alarms are off.</div>
                     <div class="setting-description">
                         The list above shows exactly which Azan plays and when. Entries marked
                         <strong>Wakes Mac</strong> also play while the Mac is asleep (Mac helper required);
