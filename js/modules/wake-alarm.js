@@ -4,6 +4,23 @@
  * Mac helper can also wake a sleeping Mac and play the Adhan.
  */
 const STORAGE_KEY = 'wakeAlarmConfig';
+const PLAY_MODE_KEY = 'azanPlayMode';
+const PLAY_MODES = ['both', 'wakeup', 'prayers'];
+
+/**
+ * Which Adhans play automatically (browser and Mac helper):
+ * 'both' (default), 'wakeup' (alarm only) or 'prayers' (prayer times only).
+ * @returns {string}
+ */
+export function getAzanPlayMode() {
+    try {
+        const mode = localStorage.getItem(PLAY_MODE_KEY);
+        if (PLAY_MODES.includes(mode)) return mode;
+    } catch (error) {
+        // localStorage unavailable; fall back to default.
+    }
+    return 'both';
+}
 
 export class WakeAlarm {
     /**
@@ -21,6 +38,7 @@ export class WakeAlarm {
         this.enabledInput = document.getElementById('wakeAlarmEnabled');
         this.timeInput = document.getElementById('wakeAlarmTime');
         this.qariSelect = document.getElementById('wakeAlarmQari');
+        this.modeSelect = document.getElementById('azanPlayMode');
         this.testBtn = document.getElementById('wakeAlarmTest');
         this.statusEl = document.getElementById('wakeAlarmStatus');
         this.libraryEl = document.getElementById('adhanLibrary');
@@ -70,6 +88,7 @@ export class WakeAlarm {
     }
 
     applyConfigToInputs() {
+        if (this.modeSelect) this.modeSelect.value = getAzanPlayMode();
         if (this.enabledInput) this.enabledInput.checked = Boolean(this.config.enabled);
         if (this.timeInput) this.timeInput.value = this.config.time || '04:30';
         if (this.qariSelect) {
@@ -80,6 +99,24 @@ export class WakeAlarm {
     }
 
     bind() {
+        if (this.modeSelect) {
+            this.modeSelect.addEventListener('change', () => {
+                const mode = PLAY_MODES.includes(this.modeSelect.value) ? this.modeSelect.value : 'both';
+                try {
+                    localStorage.setItem(PLAY_MODE_KEY, mode);
+                } catch (error) {
+                    console.warn('Unable to save Azan play mode:', error);
+                }
+                // Wake-up-only with the alarm off would play nothing at all.
+                if (mode === 'wakeup' && !this.config.enabled) {
+                    this.config.enabled = true;
+                    if (this.enabledInput) this.enabledInput.checked = true;
+                }
+                this.saveConfig();
+                this.updateStatus();
+            });
+        }
+
         if (this.enabledInput) {
             this.enabledInput.addEventListener('change', () => {
                 this.config.enabled = this.enabledInput.checked;
@@ -171,7 +208,7 @@ export class WakeAlarm {
     }
 
     tick() {
-        if (!this.config.enabled) return;
+        if (!this.config.enabled || getAzanPlayMode() === 'prayers') return;
 
         const now = new Date();
         const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -206,6 +243,12 @@ export class WakeAlarm {
     updateStatus() {
         if (!this.statusEl) return;
 
+        const mode = getAzanPlayMode();
+        if (mode === 'prayers') {
+            this.statusEl.textContent = 'Prayer Azan times only — the wake-up alarm will not play.';
+            return;
+        }
+
         if (!this.config.enabled) {
             this.statusEl.textContent = 'Wake-up alarm is off.';
             return;
@@ -214,6 +257,7 @@ export class WakeAlarm {
         const qari = ((this.adhanPlayer && this.adhanPlayer.qaris) || [])
             .find(q => q.id === this.config.qariId);
         const using = qari ? ` using ${qari.name}` : '';
-        this.statusEl.textContent = `Alarm set for ${this.config.time} daily${using}. Works while this page is open; use the Mac helper below to wake a sleeping Mac.`;
+        const only = mode === 'wakeup' ? ' Prayer-time Azans are turned off (wake-up only).' : '';
+        this.statusEl.textContent = `Alarm set for ${this.config.time} daily${using}.${only} Works while this page is open; use the Mac helper below to wake a sleeping Mac.`;
     }
 }

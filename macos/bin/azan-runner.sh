@@ -20,7 +20,7 @@ if [ ! -f "$CONFIG_PATH" ]; then
     exit 0
 fi
 
-CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SUPPORT_DIR/bin/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
+CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SCRIPT_DIR/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
 if [ -z "$CONFIG_OUT" ] || [ "${CONFIG_OUT#ERROR}" != "$CONFIG_OUT" ]; then
     log "unable to read config: $CONFIG_OUT"
     exit 0
@@ -36,14 +36,39 @@ fi
 /usr/bin/find "$STATE_DIR" -name 'played-*' -mtime +3 -delete 2>/dev/null || true
 
 TODAY="$(date +%Y-%m-%d)"
-NOW="$(date +%s)"
 PLAY_WINDOW_SECONDS=900   # keep trying for 15 min after the prayer time
-EARLY_WAIT_SECONDS=90     # if the wake happened a bit early, wait for the time
+EARLY_WAIT_SECONDS=180    # wake fires ~90s early (azan-wake.sh); wait for the time
 
 has_caffeinate=0
 [ -x /usr/bin/caffeinate ] && has_caffeinate=1
 
-printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
+# afplay volume is relative to the system output volume, so a muted or quiet
+# Mac would stay silent. Raise the output to the configured level for the
+# Adhan and restore the user's previous settings afterwards.
+SAVED_VOLUME=""
+SAVED_MUTED=""
+set_output_for_adhan() {
+    local level="$1"
+    local settings
+    settings="$(/usr/bin/osascript -e 'set s to get volume settings' -e '(output volume of s as text) & "," & (output muted of s as text)' 2>/dev/null)"
+    SAVED_VOLUME="${settings%%,*}"
+    SAVED_MUTED="${settings##*,}"
+    /usr/bin/osascript -e "set volume output volume $level" -e 'set volume without output muted' >/dev/null 2>&1 || true
+}
+restore_output() {
+    case "$SAVED_VOLUME" in
+        ''|*[!0-9]*) ;;
+        *) /usr/bin/osascript -e "set volume output volume $SAVED_VOLUME" >/dev/null 2>&1 || true ;;
+    esac
+    if [ "$SAVED_MUTED" = "true" ]; then
+        /usr/bin/osascript -e 'set volume with output muted' >/dev/null 2>&1 || true
+    fi
+    SAVED_VOLUME=""
+    SAVED_MUTED=""
+}
+trap restore_output EXIT
+
+while IFS=$'\t' read -r ptag pdate name time enabled pwake audio; do
     [ "$ptag" = "PRAYER" ] || continue
     [ "$pdate" = "$TODAY" ] || continue
     [ "$enabled" = "1" ] || continue
@@ -52,7 +77,8 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
     prayer_epoch="$(date -j -f "%Y-%m-%d %H:%M:%S" "$pdate $time:00" +%s 2>/dev/null)"
     [ -n "$prayer_epoch" ] || continue
 
-    diff=$(( prayer_epoch - NOW ))
+    # Re-read the clock per entry: an earlier Adhan in this loop can take minutes.
+    diff=$(( prayer_epoch - $(date +%s) ))
     if [ "$diff" -gt "$EARLY_WAIT_SECONDS" ]; then
         continue
     fi
@@ -86,7 +112,7 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
         continue
     fi
 
-    volume="$(/usr/bin/awk -v v="$gvol" 'BEGIN { x = v / 10; if (x < 0) x = 0; if (x > 1) x = 1; printf "%.2f", x }')"
+    level="$(/usr/bin/awk -v v="$gvol" 'BEGIN { x = v * 10; if (x < 0) x = 0; if (x > 100) x = 100; printf "%d", x }')"
 
     # If the scheduled wake fired slightly early, hold the Mac awake and wait
     # until the exact prayer minute before playing.
@@ -98,14 +124,16 @@ printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p' | while IFS=$'\t' read -r p
     fi
 
     : > "$marker"
-    log "playing $name at $time (offset ${diff}s) volume=$volume file=$audio_path"
+    log "playing $name at $time (offset ${diff}s) volume=${level}% file=$audio_path"
 
+    set_output_for_adhan "$level"
     if [ "$has_caffeinate" = "1" ]; then
-        /usr/bin/caffeinate -i /usr/bin/afplay -v "$volume" "$audio_path"
+        /usr/bin/caffeinate -i /usr/bin/afplay "$audio_path"
     else
-        /usr/bin/afplay -v "$volume" "$audio_path"
+        /usr/bin/afplay "$audio_path"
     fi
+    restore_output
     log "finished $name"
-done
+done < <(printf '%s\n' "$CONFIG_OUT" | /usr/bin/sed -n '2,$p')
 
 exit 0

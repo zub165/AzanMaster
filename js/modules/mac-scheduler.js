@@ -1,3 +1,5 @@
+import { getAzanPlayMode } from './wake-alarm.js';
+
 const STORAGE_KEY = 'macAzanConfig';
 const FILE_HANDLE_DB = 'azan-master-native-config';
 const FILE_HANDLE_STORE = 'handles';
@@ -231,7 +233,7 @@ export class MacScheduler {
         group.className = 'setting-group';
 
         const heading = document.createElement('label');
-        heading.textContent = 'Azan prayer times (24-hour) — tick “Wake” to wake the Mac for that prayer';
+        heading.textContent = 'Azan prayer times (24-hour) — tick “Wake” to wake the Mac for that prayer. Ignored when “Wake-up alarm only” is selected above.';
         group.appendChild(heading);
 
         const list = document.createElement('div');
@@ -261,6 +263,7 @@ export class MacScheduler {
             timeInput.value = prayer.time || '00:00';
             timeInput.addEventListener('input', () => {
                 prayer.time = timeInput.value || '00:00';
+                prayer.fixedTime = true;
                 this.syncAndSave();
             });
 
@@ -438,6 +441,7 @@ export class MacScheduler {
             const hm = times[prayer.name];
             if (!hm) return;
             prayer.time = hm;
+            prayer.fixedTime = false;
             const refs = this.inputs.prayers[prayer.name];
             if (refs) refs.time.value = hm;
         });
@@ -480,6 +484,7 @@ export class MacScheduler {
                 time: prayer.time,
                 enabled: prayer.enabled !== false,
                 wake: prayer.wake !== false,
+                fixedTime: Boolean(prayer.fixedTime),
                 useFajrAudio: Boolean(prayer.useFajrAudio),
                 audio: audio || undefined
             };
@@ -488,10 +493,11 @@ export class MacScheduler {
         // Put the custom wake-up alarm first. The native runner de-duplicates
         // entries at the same minute, so this lets the alarm's selected Adhan
         // take priority when its time matches a prayer.
+        const playMode = getAzanPlayMode();
         try {
             const rawAlarm = localStorage.getItem('wakeAlarmConfig');
             const alarm = rawAlarm ? JSON.parse(rawAlarm) : null;
-            if (alarm && alarm.enabled && alarm.time) {
+            if (playMode !== 'prayers' && alarm && alarm.enabled && alarm.time) {
                 const audio = this.resolveAudioPath(alarm.qariId);
                 prayers.unshift({
                     name: 'wakealarm',
@@ -499,6 +505,7 @@ export class MacScheduler {
                     time: alarm.time,
                     enabled: true,
                     wake: true,
+                    fixedTime: true,
                     useFajrAudio: false,
                     audio: audio || undefined
                 });
@@ -508,6 +515,7 @@ export class MacScheduler {
         }
 
         const payload = {
+            playMode,
             enabled: this.config.enabled,
             wake: this.config.wake,
             volume: this.config.volume,

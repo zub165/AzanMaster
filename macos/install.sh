@@ -48,6 +48,12 @@ AGENT_DIR="$TARGET_HOME/Library/LaunchAgents"
 AGENT_PLIST="$AGENT_DIR/com.azanmaster.runner.plist"
 DAEMON_PLIST="/Library/LaunchDaemons/com.azanmaster.wake.plist"
 DAEMON_TMP="$SUPPORT_DIR/com.azanmaster.wake.plist"
+# Root-owned copy of the wake helper: the root daemon must not execute files
+# that the user (or any app running as the user) can modify.
+ROOT_DIR="/Library/Application Support/AzanMaster"
+ROOT_BIN="$ROOT_DIR/bin"
+ROOT_STATE="$ROOT_DIR/state"
+ROOT_LOGS="$ROOT_DIR/logs"
 UID_NUM="$(id -u)"
 
 echo "=============================================="
@@ -151,28 +157,39 @@ cat > "$DAEMON_TMP" <<EOF
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>$BIN_DIR/azan-wake.sh</string>
+        <string>$ROOT_BIN/azan-wake.sh</string>
         <string>--if-needed</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
         <key>AZAN_SUPPORT_DIR</key>
         <string>$SUPPORT_DIR</string>
+        <key>AZAN_WAKE_STATE_DIR</key>
+        <string>$ROOT_STATE</string>
+        <key>AZAN_WAKE_LOG_DIR</key>
+        <string>$ROOT_LOGS</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>
     <key>StartInterval</key>
     <integer>60</integer>
     <key>StandardOutPath</key>
-    <string>$LOG_DIR/wake.out.log</string>
+    <string>$ROOT_LOGS/wake.out.log</string>
     <key>StandardErrorPath</key>
-    <string>$LOG_DIR/wake.err.log</string>
+    <string>$ROOT_LOGS/wake.err.log</string>
 </dict>
 </plist>
 EOF
 
-echo "Requesting admin access for scheduled wake + background daemon..."
+echo "Requesting admin access ONCE for scheduled wake + background daemon..."
+echo "(After this, config changes never need sudo again.)"
 sudo -v
+
+sudo mkdir -p "$ROOT_BIN" "$ROOT_STATE" "$ROOT_LOGS"
+sudo cp "$SCRIPT_DIR/bin/azan-wake.sh" "$SCRIPT_DIR/bin/azan-config.js" "$ROOT_BIN/"
+sudo chown -R root:wheel "$ROOT_DIR"
+sudo chmod 755 "$ROOT_DIR" "$ROOT_BIN" "$ROOT_STATE" "$ROOT_LOGS" "$ROOT_BIN/azan-wake.sh"
+sudo chmod 644 "$ROOT_BIN/azan-config.js"
 
 sudo cp "$DAEMON_TMP" "$DAEMON_PLIST"
 sudo chown root:wheel "$DAEMON_PLIST"
@@ -193,18 +210,20 @@ if ! sudo launchctl bootstrap system "$DAEMON_PLIST" >/dev/null 2>&1; then
 fi
 
 echo "Scheduling wake events for the next days..."
-if sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" "$BIN_DIR/azan-wake.sh"; then
+if sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" AZAN_WAKE_STATE_DIR="$ROOT_STATE" AZAN_WAKE_LOG_DIR="$ROOT_LOGS" \
+    /bin/bash "$ROOT_BIN/azan-wake.sh"; then
     echo "Wake events scheduled."
 else
-    echo "Wake scheduling reported a problem. See: $LOG_DIR/wake.log"
+    echo "Wake scheduling reported a problem. See: $ROOT_LOGS/wake.log"
 fi
 
 echo
 echo "Done. The Mac will now wake and play the Adhan at your configured times."
-echo "Logs: $LOG_DIR"
+echo "Logs: $LOG_DIR (playback), $ROOT_LOGS (wake schedule)"
 echo
 echo "Prayer times are recalculated for every day automatically when the config"
-echo "includes your location. In Chrome, connect the automatic schedule once from"
+echo "includes your location; times you type yourself in the app are kept as-is."
+echo "No sudo is needed after this install. In Chrome, connect the automatic schedule once from"
 echo "the app; the Mac helper checks for updates automatically. Manual fallback:"
 echo "  1. In the web app, click 'Download azan.conf.json'."
 echo "  2. Save it where Terminal can read it (for example ~/Desktop, not ~/Downloads)."

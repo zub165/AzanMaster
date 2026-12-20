@@ -5,14 +5,17 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SUPPORT_DIR="${AZAN_SUPPORT_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 CONFIG_PATH="${AZAN_CONFIG:-$SUPPORT_DIR/azan.conf.json}"
-STATE_DIR="$SUPPORT_DIR/state"
-LOG_DIR="$SUPPORT_DIR/logs"
+# install.sh points these at a root-owned folder so root never writes through
+# files in the user-writable support directory.
+STATE_DIR="${AZAN_WAKE_STATE_DIR:-$SUPPORT_DIR/state}"
+LOG_DIR="${AZAN_WAKE_LOG_DIR:-$SUPPORT_DIR/logs}"
 LOG_FILE="$LOG_DIR/wake.log"
 STATE_FILE="$STATE_DIR/scheduled_wakes.txt"
 SCHED_STATE="$STATE_DIR/last_schedule.txt"
 
-# Wake the Mac a little before the Adhan so the runner is ready to play.
-WAKE_LEAD_SECONDS=60
+# Wake the Mac a little before the Adhan so the runner (every 60s) has time
+# to start; the runner then holds the Mac awake and plays at the exact minute.
+WAKE_LEAD_SECONDS=90
 
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 
@@ -21,7 +24,8 @@ log() {
 }
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "azan-wake.sh must be run as root. Use: sudo $0" >&2
+    echo "azan-wake.sh runs automatically as root from the com.azanmaster.wake daemon." >&2
+    echo "Config changes are picked up within a minute; no manual sudo is needed." >&2
     exit 1
 fi
 
@@ -84,7 +88,7 @@ if [ "$mode" = "--if-needed" ]; then
     fi
 fi
 
-CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SUPPORT_DIR/bin/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
+CONFIG_OUT="$(/usr/bin/osascript -l JavaScript "$SCRIPT_DIR/azan-config.js" "$CONFIG_PATH" 2>>"$LOG_FILE")"
 if [ -z "$CONFIG_OUT" ] || [ "${CONFIG_OUT#ERROR}" != "$CONFIG_OUT" ]; then
     log "unable to read config ($CONFIG_PATH): $CONFIG_OUT"
     exit 1

@@ -17,14 +17,20 @@ echo "Stopping playback agent..."
 launchctl bootout "gui/$UID_NUM/com.azanmaster.runner" >/dev/null 2>&1 || true
 rm -f "$AGENT_PLIST"
 
+ROOT_DIR="/Library/Application Support/AzanMaster"
+
 echo "Removing wake daemon (admin required)..."
 sudo launchctl bootout "system/com.azanmaster.wake" >/dev/null 2>&1 || true
 sudo rm -f "$DAEMON_PLIST"
 
-if [ -x "$SUPPORT_DIR/bin/azan-wake.sh" ]; then
+WAKE_SCRIPT="$ROOT_DIR/bin/azan-wake.sh"
+[ -f "$WAKE_SCRIPT" ] || WAKE_SCRIPT="$SUPPORT_DIR/bin/azan-wake.sh"
+if [ -f "$WAKE_SCRIPT" ]; then
     echo "Clearing scheduled wake events (admin required)..."
-    sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" "$SUPPORT_DIR/bin/azan-wake.sh" --clear >/dev/null 2>&1 || true
+    sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" AZAN_WAKE_STATE_DIR="$ROOT_DIR/state" AZAN_WAKE_LOG_DIR="$ROOT_DIR/logs" \
+        /bin/bash "$WAKE_SCRIPT" --clear >/dev/null 2>&1 || true
 fi
+sudo rm -rf "$ROOT_DIR"
 
 if [ "$PURGE" = "yes" ]; then
     echo "Removing support directory..."

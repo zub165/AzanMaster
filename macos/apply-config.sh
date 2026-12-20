@@ -43,9 +43,19 @@ if [ -d "$SCRIPT_SRC" ]; then
     chmod +x "$SCRIPT_DST/azan-runner.sh" "$SCRIPT_DST/azan-wake.sh"
 fi
 
+if ! /usr/bin/osascript -l JavaScript "$SCRIPT_DST/azan-config.js" "$SRC" 2>/dev/null | /usr/bin/grep -q '^GLOBAL'; then
+    echo "This config could not be read. Download azan.conf.json again from the app." >&2
+    exit 1
+fi
+
 cp "$SRC" "$SUPPORT_DIR/azan.conf.json"
 echo "Config installed to: $SUPPORT_DIR/azan.conf.json"
 
-echo "Refreshing scheduled wake events (admin required)..."
-sudo env AZAN_SUPPORT_DIR="$SUPPORT_DIR" "$SUPPORT_DIR/bin/azan-wake.sh"
-echo "Done. The scheduler will use the new times."
+# The com.azanmaster.wake daemon (installed once by install.sh) runs as root,
+# notices the changed config, and reschedules the wake events by itself.
+if [ ! -f /Library/LaunchDaemons/com.azanmaster.wake.plist ]; then
+    echo "Wake daemon is not installed. Run ./install.sh once to enable wake from sleep." >&2
+    exit 1
+fi
+echo "Done. Wake times refresh automatically within a few minutes (no sudo needed)."
+echo "Check with: pmset -g sched | grep AdhanMaster"

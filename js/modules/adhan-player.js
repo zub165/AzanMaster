@@ -2,6 +2,8 @@
  * Adhan Player
  * Handles playing Adhan audio files
  */
+import { getAzanPlayMode } from './wake-alarm.js';
+
 export class AdhanPlayer {
     /**
      * Constructor
@@ -476,6 +478,11 @@ export class AdhanPlayer {
 
                 // Release this timer entry before processing to avoid stale state.
                 this.scheduledAdhans.delete(prayer);
+
+                if (getAzanPlayMode() === 'wakeup') {
+                    console.log(`Skipped ${prayer} Adhan (wake-up alarm only mode)`);
+                    return;
+                }
 
                 // Prevent replaying the exact same scheduled prayer slot.
                 if (this.hasAlreadyPlayedSlot(scheduleKey)) {

@@ -277,6 +277,14 @@
                 <!-- Wake-Up Alarm -->
                 <div class="setting-group" id="wakeAlarmGroup">
                     <label>Wake-Up Alarm</label>
+                    <div class="wake-alarm-controls">
+                        <label for="azanPlayMode">What should play</label>
+                        <select id="azanPlayMode" class="qari-select">
+                            <option value="both">Wake-up alarm + prayer Azan times</option>
+                            <option value="wakeup">Wake-up alarm only (no prayer Azan)</option>
+                            <option value="prayers">Prayer Azan times only (no wake-up alarm)</option>
+                        </select>
+                    </div>
                     <div class="toggle-group">
                         <input type="checkbox" id="wakeAlarmEnabled" class="toggle-input">
                         <label for="wakeAlarmEnabled" class="toggle-label">Enable daily wake-up alarm</label>

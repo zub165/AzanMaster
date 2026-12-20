@@ -9,6 +9,8 @@ ObjC.import('Foundation');
 //
 // When the config includes a valid `location` (latitude/longitude) the times
 // are recalculated for every scheduled day so the Mac never uses stale times.
+// A prayer with `fixedTime: true` (or a config with `timeMode: "manual"`)
+// always uses its own `time`, so hand-picked times are never overridden.
 // Without a location the fixed `time` values from the config are reused, which
 // keeps older configs working.
 // ---------------------------------------------------------------------------
@@ -202,6 +204,9 @@ function run(argv) {
     var lat = toNumber(loc.latitude);
     var lng = toNumber(loc.longitude);
     var hasLocation = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    var manualMode = config.timeMode === 'manual';
+    // 'wakeup' = only the Wake-Up Alarm, 'prayers' = only prayer times, 'both' = all.
+    var playMode = (config.playMode === 'wakeup' || config.playMode === 'prayers') ? config.playMode : 'both';
 
     var lines = [];
     lines.push([
@@ -233,8 +238,13 @@ function run(argv) {
         prayers.forEach(function (prayer) {
             if (!prayer || !prayer.name) return;
             var name = String(prayer.name);
-            var time = computed[name] || (prayer.time ? String(prayer.time) : '');
-            if (!time) return;
+            if (playMode === 'wakeup' && name !== 'wakealarm') return;
+            if (playMode === 'prayers' && name === 'wakealarm') return;
+            var ownTime = prayer.time ? String(prayer.time) : '';
+            var fixed = manualMode || truthy(prayer.fixedTime, false);
+            var time = (fixed && ownTime) ? ownTime : (computed[name] || ownTime);
+            if (!/^\d{1,2}:\d{2}$/.test(time)) return;
+            if (time.length === 4) time = '0' + time;
 
             var useFajr = truthy(prayer.useFajrAudio, name === 'fajr');
             var audio = prayer.audio ? String(prayer.audio) : (useFajr ? fajrAudio : defaultAudio);
